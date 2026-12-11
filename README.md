@@ -8,7 +8,7 @@ I made ClearTaskbar for people who auto-hide the Windows 11 taskbar on an OLED d
 
 ## Getting started
 
-1. Download `ClearTaskbar.exe`, keep it in a permanent writable folder and run it as your normal Windows user.
+1. Download `ClearTaskbar.exe`, keep it in a permanent writable folder (such as your Documents folder), and run it as your normal Windows user.
 2. Right-click the ClearTaskbar tray icon (also check hidden icons). Use **Enable transparency** and **Enable click-through** independently. The tooltip reports pending or unavailable features.
 3. Select **Start with Windows** to launch at sign-in. **Restore defaults** turns both features and startup off. **Exit** restores the taskbar for the current session. Preferences are saved next to the EXE.
 
