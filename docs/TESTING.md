@@ -17,7 +17,7 @@ Her test turunda şu bilgileri kaydedin:
 
 | Kimlik | Senaryo | Başarı ölçütü | Durum |
 | --- | --- | --- | --- |
-| B01 | Temiz x64 Release derlemesi | Belgelenen build komutu hatasız tamamlanır; x64 PE EXE oluşur. | Passed — MSVC 19.44 / SDK 26100 |
+| B01 | Temiz Release derlemesi | Belgelenen build komutu hatasız tamamlanır; AMD64 PE EXE oluşur. | Passed — MSVC 19.44 / SDK 26100 |
 | B02 | Temiz makinede taşınabilir başlatma | Kurulum veya yönetici istemi olmadan başlar; istenmeyen runtime bağımlılığı yoktur. | Not tested |
 | B03 | İkinci kez başlatma | İki bağımsız yönetici aynı taskbar'ı değiştirmez. | Not tested |
 | C01 | Arkada başka süreç penceresi, solda boş taskbar alanı | Sol click doğrudan arkadaki denetime gider; pencere normal şekilde etkinleşir. | Not tested |
@@ -87,7 +87,7 @@ Başlangıç ve UIA ilk keşfinden sonra en az 60 saniye sakinleşme süresi bı
 
 ## Yürütülmüş testler
 
-### 11 Aralık 2026 — yerel x64 Release
+### 11 Aralık 2026 — yerel Release
 
 Ortam: Windows 11 26H2, build 26300.9974; MSVC 19.44.35230; Windows SDK 10.0.26100.0. Masaüstü tanılamasında bir görev çubuğu bulundu; otomatik gizleme açıktı. Fiziksel çoklu monitör matrisi çalıştırılmadı.
 
@@ -119,14 +119,14 @@ Masaüstü kontrolü kullanıcı tarafından Escape ile durdurulduktan sonra ba�
 
 ### Son kod incelemesinden sonraki doğrulama
 
-`build.bat` doğrudan çalıştırıldı: yapılandırma, x64 Release derleme, **2/2 CTest**, `dist` kurulumu başarılı. Yeni assertion'lar autohide üst açılma kenarını, boş sonucun generation bilgisini ve tüketilmiş bildirimin tekrar kabul edilmemesini kapsar. Son log [test-results.txt](test-results.txt) içindedir.
+`build.bat` doğrudan çalıştırıldı: yapılandırma, Release derleme, **2/2 CTest**, `dist` kurulumu başarılı. Yeni assertion'lar autohide üst açılma kenarını, boş sonucun generation bilgisini ve tüketilmiş bildirimin tekrar kabul edilmemesini kapsar. Son log [test-results.txt](test-results.txt) içindedir.
 
 Son EXE'nin 15 saniyelik, fare/klavye girdisi kullanmayan smoke testi de normal kapandı: XAML HRESULT `0`, iki background, restore HRESULT `0`, kalan region `0`. Son örnekte 9 yenileme/9 sonuç/19 dirty generation kaydedildi; masaüstü olayları nedeniyle bu değer ilk testten farklıdır. Boşta sürekli sıfır CPU kanıtı değildir. Ana süreç working set **26.464.256 bayt (25,2 MiB)**, private bytes **3.997.696 bayt (3,8 MiB)**: [live-smoke.txt](live-smoke.txt).
 
-`dumpbin` EXE'nin PE32+ x64 (`8664`) Windows GUI olduğunu doğruladı. Statik import tablosu yalnız Windows DLL'lerini içeriyor: ADVAPI32, GDI32, SHELL32, USER32, ole32, OLEAUT32, KERNEL32. UIAutomation ve Windows.UI.Xaml işletim sistemi tarafından COM/LoadLibrary üzerinden ayrıca yüklenir; statik import listesinde görünmemeleri kullanılmadıkları anlamına gelmez.
+`dumpbin` EXE'nin PE32+ AMD64 (`8664`) Windows GUI olduğunu doğruladı. Statik import tablosu yalnız Windows DLL'lerini içeriyor: ADVAPI32, GDI32, SHELL32, USER32, ole32, OLEAUT32, KERNEL32. UIAutomation ve Windows.UI.Xaml işletim sistemi tarafından COM/LoadLibrary üzerinden ayrıca yüklenir; statik import listesinde görünmemeleri kullanılmadıkları anlamına gelmez.
 
 Son hata incelemesinin ayrıntıları ve doğrulama sınırları [REVIEW.md](REVIEW.md) içinde bulunur.
 
-0.1.1 x64 Release derlemesinde aynı iki CTest paketi geçti. Son kısa Explorer testinin sayaçları [0.1.1 çalışma kaydında](live-smoke-0.1.1.txt), yeni bulgular ve test sınırları [inceleme raporunda](REVIEW.md) yer alır.
+0.1.1 Release derlemesinde aynı iki CTest paketi geçti. Son kısa Explorer testinin sayaçları [0.1.1 çalışma kaydında](live-smoke-0.1.1.txt), yeni bulgular ve test sınırları [inceleme raporunda](REVIEW.md) yer alır.
 
 0.1.3 sürümünde erken Explorer bağlantısı için aday listesinin sınırlı yeniden taranması eklendi. xaml_retry_after_empty_pass karar testi ve iki mevcut paket geçti. Explorer soğuk başlangıç zamanlaması canlı olarak üretilmedi.

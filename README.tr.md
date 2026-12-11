@@ -4,9 +4,9 @@
 
 Bu uygulamayı OLED ekranında Windows görev çubuğunu otomatik gizleyenler ve saydam bir görev çubuğunun görünümünü sevenler için yaptım. Görev çubuğu açıldığında simgelerin arasındaki görünmez boşluklar arkadaki pencerenin fare tıklamalarını yakalayabiliyor. ClearTaskbar bu boşluklarda tıklamanın alttaki pencereye ulaşmasını amaçlar. Örneğin Discord’un mikrofon düğmesi böyle bir boşluğun arkasında kalabilir.
 
-[Windows x64 için indir](https://github.com/justlacia/ClearTaskbar/releases/latest)
+[Windows için indir](https://github.com/justlacia/ClearTaskbar/releases/latest)
 
-Windows 11 x64 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. **v1**, 0.1.3 derlemesini içerir.
+Windows 11 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. **v1**, 0.1.3 derlemesini içerir.
 
 ## Gerçekte ne yapıyor?
 
@@ -16,7 +16,7 @@ Görsel şeffaflık ayrı uygulanır: EXE içine gömülü native XAML Diagnosti
 
 ## Doğrulama durumu
 
-- MSVC 19.44, Windows SDK 10.0.26100.0 ile x64 Release derlendi.
+- MSVC 19.44, Windows SDK 10.0.26100.0 ile Release derlendi.
 - Otomatik testlerde farklı süreçlerdeki pencereler arasında `WindowFromPoint` hedeflemesi, simge bölgelerinin korunması ve bölge geri yüklemesi geçti. Bu test fiziksel fare tıklaması değildir.
 - Native UIA testinde kontrol ekleme, fiziksel koordinatlar, geçersiz pencere ve belirsiz geometri reddi geçti.
 - Windows 11 build 26300.9974 üzerinde 15 saniyelik çalışma testinde XAML bağlantısı başarılı oldu; iki arka plan öğesi değiştirildi ve geri yükleme onayı alındı. Görev çubuğu otomatik gizlenmiş olduğundan bu testte giriş bölgesi uygulanmadı.
@@ -60,7 +60,7 @@ Donmuş Explorer veya işletim sistemi arızası halinde tüm geri yüklemeler g
 
 ## Derleme
 
-Gerekenler: Visual Studio 2022 Build Tools, **Desktop development with C++**, x64 MSVC, Windows SDK (26100 ile test edildi), CMake 3.24+. Windows SDK içindeki C++/WinRT başlıkları kullanılır; NuGet paketi yoktur. CMake/MSBuild bir derleme aracıdır; EXE .NET uygulaması değildir.
+Gerekenler: Visual Studio 2022 Build Tools, **Desktop development with C++**, AMD64 MSVC, Windows SDK (26100 ile test edildi), CMake 3.24+. Windows SDK içindeki C++/WinRT başlıkları kullanılır; NuGet paketi yoktur. CMake/MSBuild bir derleme aracıdır; EXE .NET uygulaması değildir.
 
 ```bat
 build.bat
@@ -75,7 +75,7 @@ ctest --test-dir build -C Release --output-on-failure
 cmake --install build --config Release --prefix dist
 ```
 
-MSVC runtime statik bağlanır (`/MT`); VC Redistributable kurulumu gerekmez. `.github/workflows/build.yml` aynı x64 derleme/test/paketleme akışını tanımlar. Workflow dosyası hazırdır; uzak GitHub Actions çalışması bu teslimatta yürütülmemiştir. EXE kod imzalı değildir.
+MSVC runtime statik bağlanır (`/MT`); VC Redistributable kurulumu gerekmez. `.github/workflows/build.yml` aynı derleme/test/paketleme akışını tanımlar. Workflow dosyası hazırdır; uzak GitHub Actions çalışması bu teslimatta yürütülmemiştir. EXE kod imzalı değildir.
 
 ## Tanılama
 

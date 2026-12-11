@@ -16,7 +16,7 @@
 | Monitör çıkarma | Son izlenen öğenin Remove bildirimi gelince boş dispatcher kaydı bırakılır. Bildirimin gelmediği veya UI thread'inin asıldığı durumda 3 saniyelik geri yükleme sınırı geçerlidir. Fiziksel monitör sökme testi yapılmadı. |
 | Başlangıç yolu ve geniş custom öğe | Startup yol karşılaştırması harf büyüklüğünü dikkate almaz. Geniş bir UIA Custom öğesi yalnız klavye odağı alabildiği için eylem denetimi sayılmaz. Açık bir eylem deseni taşıyan belirsiz geniş öğede güvenli geri dönüş korunur. |
 
-Son x64 Release derlemesinde iki CTest paketi geçti. 15 saniyelik Explorer testinde iki öğe değiştirildi, geri yükleme HRESULT değeri sıfır oldu. Ana süreç working set'i 16,4 MiB, private bytes 2,9 MiB ölçüldü. Görev çubuğu gizliydi ve kapanış öncesi uygulanmış bölge sayısı sıfırdı. Bunlar tek çalışma turu değerleridir. Olay fırtınası, storyboard sırasında çıkış ve fiziksel tıklama bu test kapsamında doğrulanmadı. [0.1.1 çalışma kaydı](live-smoke-0.1.1.txt)
+Son Release derlemesinde iki CTest paketi geçti. 15 saniyelik Explorer testinde iki öğe değiştirildi, geri yükleme HRESULT değeri sıfır oldu. Ana süreç working set'i 16,4 MiB, private bytes 2,9 MiB ölçüldü. Görev çubuğu gizliydi ve kapanış öncesi uygulanmış bölge sayısı sıfırdı. Bunlar tek çalışma turu değerleridir. Olay fırtınası, storyboard sırasında çıkış ve fiziksel tıklama bu test kapsamında doğrulanmadı. [0.1.1 çalışma kaydı](live-smoke-0.1.1.txt)
 
 ## Önceki 0.1.0 incelemesi
 

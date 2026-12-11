@@ -4,7 +4,7 @@
 
 I made ClearTaskbar for people who auto-hide the Windows 11 taskbar on an OLED display, and for anyone who likes a transparent taskbar. Even a fully transparent taskbar can catch a click meant for the window underneath. If Discord’s mute button sits behind an empty stretch of taskbar, for example, ClearTaskbar lets Windows target the underlying window while keeping taskbar buttons, the clock and the notification area clickable.
 
-[Download ClearTaskbar for Windows x64](https://github.com/justlacia/ClearTaskbar/releases/latest)
+[Download ClearTaskbar for Windows](https://github.com/justlacia/ClearTaskbar/releases/latest)
 
 ## Getting started
 
@@ -20,10 +20,10 @@ Windows keeps control of auto-hide. ClearTaskbar preserves narrow activation str
 
 ## Test coverage and limits
 
-The x64 build passed tests for cross-process window targeting, UI Automation control changes and XAML retry behavior. A Windows 11 smoke test recorded background changes and restoration. Physical clicks in Discord, repeated auto-hide cycles, Explorer restarts and mixed-DPI multi-monitor use still need live verification. Earlier measurements put the main process working set at 19–26 MiB. See the [test notes](docs/TESTING.md) for configurations and limits.
+The build passed tests for cross-process window targeting, UI Automation control changes and XAML retry behavior. A Windows 11 smoke test recorded background changes and restoration. Physical clicks in Discord, repeated auto-hide cycles, Explorer restarts and mixed-DPI multi-monitor use still need live verification. Earlier measurements put the main process working set at 19–26 MiB. See the [test notes](docs/TESTING.md) for configurations and limits.
 
 ## Building
 
-Run `build.bat` with Visual Studio 2022 C++ Build Tools, an x64 MSVC toolchain, the Windows SDK (tested with 26100) and CMake 3.24 or later. The script runs CTest and writes `dist/ClearTaskbar.exe`. The portable executable embeds the XAML helper and extracts it at runtime. Explorer can retain the helper until it exits.
+Run `build.bat` with Visual Studio 2022 C++ Build Tools, an AMD64 MSVC toolchain, the Windows SDK (tested with 26100) and CMake 3.24 or later. The script runs CTest and writes `dist/ClearTaskbar.exe`. The portable executable embeds the XAML helper and extracts it at runtime. Explorer can retain the helper until it exits.
 
 Native C++20 and Win32. [MIT license](LICENSE).
