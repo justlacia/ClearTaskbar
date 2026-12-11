@@ -109,13 +109,14 @@ bool RegionGuard::Start(HWND notifyWindow, UINT notifyMessage) {
     p.name = L"Local\\ClearTaskbar.Region." + std::wstring(id);
     p.property = L"ClearTaskbar.Region." + std::wstring(id);
     p.mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Shared), p.name.c_str());
+    if (!p.mapping || GetLastError() == ERROR_ALREADY_EXISTS) { Stop(); return false; }
     p.mutex = CreateMutexW(nullptr, FALSE, (p.name + L".mutex").c_str());
     p.stop = CreateEventW(nullptr, TRUE, FALSE, (p.name + L".stop").c_str());
     p.ready = CreateEventW(nullptr, TRUE, FALSE, (p.name + L".ready").c_str());
     if (!p.mapping || !p.mutex || !p.stop || !p.ready) { Stop(); return false; }
     p.shared = static_cast<Shared*>(MapViewOfFile(p.mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared)));
     if (!p.shared) { Stop(); return false; }
-    ZeroMemory(p.shared, sizeof(Shared));
+    // Fresh pagefile-backed mappings are zero-initialized by Windows.
     p.shared->magic = kMagic; p.shared->parentPid = GetCurrentProcessId();
     wchar_t path[32768]{};
     const DWORD length = GetModuleFileNameW(nullptr, path, 32768);
@@ -138,22 +139,25 @@ bool RegionGuard::Healthy() const {
 const std::wstring& RegionGuard::PropertyName() const { return impl_->property; }
 bool RegionGuard::Remember(HWND hwnd, DWORD pid, DWORD tid, HRGN original, HRGN before, HRGN after) {
     auto& p = *impl_;
-    auto next = std::unique_ptr<Snapshot>(new (std::nothrow) Snapshot{});
-    if (!next || !Healthy() || !p.shared) return false;
-    next->hwnd = reinterpret_cast<UINT64>(hwnd); next->pid = pid; next->tid = tid;
-    if (!Encode(original, next->original) || !Encode(before, next->before) ||
-        !Encode(after, next->after) || !Lock(p.mutex)) return false;
+    if (!Healthy() || !p.shared || !Lock(p.mutex)) return false;
     Slot* target = nullptr;
     Slot* empty = nullptr;
     for (auto& slot : p.shared->slots) {
         const auto& current = slot.snapshots[Active(slot)];
-        if (current.hwnd == next->hwnd) { target = &slot; break; }
+        if (current.hwnd == reinterpret_cast<UINT64>(hwnd)) { target = &slot; break; }
         if (!current.hwnd && !empty) empty = &slot;
     }
     if (!target) target = empty;
     if (target) {
         const LONG inactive = 1 - Active(*target);
-        target->snapshots[inactive] = *next;
+        auto& next = target->snapshots[inactive];
+        next.hwnd = reinterpret_cast<UINT64>(hwnd);
+        next.pid = pid;
+        next.tid = tid;
+        if (!Encode(original, next.original) || !Encode(before, next.before) || !Encode(after, next.after)) {
+            ReleaseMutex(p.mutex);
+            return false;
+        }
         // Interlocked publication is a full memory barrier. A crash during the
         // large copy leaves the old buffer valid, even with an abandoned mutex.
         // Both sides of SetWindowRgn are recoverable after publication.

@@ -1,5 +1,25 @@
 # Kod incelemesi ve düzeltmeler — 11 Aralık 2026
 
+## Gemini incelemesi sonrası 0.1.1
+
+| Bulgu | Kaynakta görülen durum ve değişiklik |
+| --- | --- |
+| Opaklık animasyonu | Değişiklik bildirimi sırasında yerel değer hâlâ uygulamanın yazdığı sıfır olabilir. Bu durumda geri yükleme kaydı artık korunuyor. Tema kaynaklı yeni bir yerel değer veya binding ayrıca ele alınıyor. Canlı animasyonla hata yeniden üretilmedi. |
+| Tarama zaman aşımı | Önceki zamanlayıcı ardışık istekleri tek süreye sıkıştırabiliyordu. Artık her görev çubuğu grubu için aynı anda bir UIA sorgusu yürür. Olaylar birleşir, tamamlanan sorgu kendi zamanlayıcısını kapatır, eskimiş geometri bırakılır ve yenisi istenir. Gerçek zaman aşımında iki sınırlı yeniden deneme yapılır. Yoğun ve sürekli değişim sırasında normal bölgeye dönülebilir. |
+| Diagnostics uç noktası | İlk başarılı bağlantının mutlaka yanlış pencereye gittiği gösterilemedi. Bağlantı kurulup hedef bulunamadığında geri yükleme onayı alınarak sonraki adaydan başlanır. Bağlantı adı ve hedef ağaç Windows sürümüne bağlıdır. Çoklu uç nokta senaryosu denenmedi. |
+| XAML hata yarışı | Ana süreç ve ilk abonelik sonucu durum alanını yalnız beklemedeyken günceller. Başarısız Apply çağrısının hemen ardından başarı yazılması kaldırıldı. |
+| Explorer yeniden başlama | Erken bağlantı hataları için 1,5 / 3 / 6 saniye sonra sınırlı deneme eklenmiştir. Explorer yeniden başlatma kabul testi yapılmadı. |
+| Sistem genelinde WinEvent | Hook kayıtları Explorer PID'sine daraltıldı. Yeniden keşifte değişen PID için hook'lar yenilenir. CPU kazancı ölçülmedi. |
+| UIA dirty bildirimi | Bildirimi ana pencere teslim aldığında bayrak temizlenir. Bir sonraki taramanın başlaması gerekmez. |
+| TEMP birikmesi | Aynı DLL sürümü için tek yol kullanılır. EXE yüklemeden önce dosya içeriğini gömülü kaynakla birebir doğrular. Eski 0.1.0 GUID klasörleri otomatik silinmez. |
+| Ortak bellek | 16 yuvalı çift tamponun sanal alanı yaklaşık 3 MiB. Bunun iki sürecin özel belleğine ayrı ayrı eklendiği sonucu tek private-bytes sayacından çıkarılamaz. Başlangıçta tüm eşlemeyi sıfırlayan yazma ve güncelleme başına tam snapshot kopyası kaldırıldı. |
+| Monitör çıkarma | Son izlenen öğenin Remove bildirimi gelince boş dispatcher kaydı bırakılır. Bildirimin gelmediği veya UI thread'inin asıldığı durumda 3 saniyelik geri yükleme sınırı geçerlidir. Fiziksel monitör sökme testi yapılmadı. |
+| Başlangıç yolu ve geniş custom öğe | Startup yol karşılaştırması harf büyüklüğünü dikkate almaz. Geniş bir UIA Custom öğesi yalnız klavye odağı alabildiği için eylem denetimi sayılmaz. Açık bir eylem deseni taşıyan belirsiz geniş öğede güvenli geri dönüş korunur. |
+
+Son x64 Release derlemesinde iki CTest paketi geçti. 15 saniyelik Explorer testinde iki öğe değiştirildi, geri yükleme HRESULT değeri sıfır oldu. Ana süreç working set'i 16,4 MiB, private bytes 2,9 MiB ölçüldü. Görev çubuğu gizliydi ve kapanış öncesi uygulanmış bölge sayısı sıfırdı. Bunlar tek çalışma turu değerleridir. Olay fırtınası, storyboard sırasında çıkış ve fiziksel tıklama bu test kapsamında doğrulanmadı. [0.1.1 çalışma kaydı](live-smoke-0.1.1.txt)
+
+## Önceki 0.1.0 incelemesi
+
 İnceleme sonucu: uygulama derleniyor, native testleri geçiyor; ancak tam doğrulanmış bir kararlı Windows görev çubuğu ürünü sayılmamalı. Aşağıdaki somut hatalar giderildi. Kalan uyumluluk ve kabul testi eksikleri ayrıca listelendi.
 
 ## Giderilen bulgular

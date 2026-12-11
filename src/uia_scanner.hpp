@@ -27,6 +27,7 @@ public:
     ~UiaScanner();
     UiaScanner(const UiaScanner&) = delete;
     UiaScanner& operator=(const UiaScanner&) = delete;
+    void AcknowledgeDirty();
     void Request(std::vector<HWND> taskbars, std::uint64_t generation = 0);
     // UINT64_MAX means no unconsumed batch. Empty batches still have a generation.
     std::vector<Layout> TakeResults(std::uint64_t* generation = nullptr);

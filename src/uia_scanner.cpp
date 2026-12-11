@@ -202,7 +202,7 @@ Layout Scan(IUIAutomationCondition* controlsCondition,
             type == UIA_ToolBarControlTypeId || type == UIA_ListControlTypeId ||
             type == UIA_MenuControlTypeId || type == UIA_WindowControlTypeId ||
             type == UIA_TabControlTypeId;
-        const bool actionable = ActionType(type) || (focusable && !container) || invoke || toggle || expand || selection;
+        const bool actionable = ActionType(type) || (focusable && !container && !(type == UIA_CustomControlTypeId && bounds.right - bounds.left > width * 3 / 4)) || invoke || toggle || expand || selection;
         const auto automationId = CachedText(element.Get(), UIA_AutomationIdPropertyId);
         const auto className = CachedText(element.Get(), UIA_ClassNamePropertyId);
         // Keep a small unknown custom control even when its provider does not
@@ -420,8 +420,11 @@ UiaScanner::~UiaScanner() {
     }
 }
 
-void UiaScanner::Request(std::vector<HWND> taskbars, std::uint64_t generation) {
+void UiaScanner::AcknowledgeDirty() {
     impl_->state->notify->dirtyPosted = false;
+}
+
+void UiaScanner::Request(std::vector<HWND> taskbars, std::uint64_t generation) {
     {
         std::lock_guard lock(impl_->state->mutex);
         impl_->state->requested = std::move(taskbars);

@@ -3,6 +3,8 @@
 #include <xamlom.h>
 #include <string>
 #include <new>
+#include <vector>
+#include <cstring>
 
 namespace cleartaskbar {
 namespace {
@@ -15,7 +17,9 @@ void Close(HANDLE& handle) noexcept {
 
 struct XamlBridge::State {
     HANDLE mapping = nullptr, changed = nullptr, ready = nullptr, restored = nullptr;
-    HANDLE worker = nullptr;
+    HANDLE worker = nullptr, payloadLock = nullptr;
+    unsigned firstEndpoint = 1;
+    volatile LONG selectedEndpoint{};
     XamlSharedState* shared = nullptr;
     volatile LONG attachmentSucceeded = 0;
     std::wstring base, directory, payload;
@@ -24,6 +28,7 @@ struct XamlBridge::State {
         Close(mapping); Close(changed); Close(ready); Close(restored); Close(worker);
         // XAML diagnostics may pin the DLL in Explorer. Deletion can consequently
         // fail until Explorer exits; do not terminate Explorer to remove a file.
+        Close(payloadLock);
         if (!payload.empty()) DeleteFileW(payload.c_str());
         if (!directory.empty()) RemoveDirectoryW(directory.c_str());
     }
@@ -53,10 +58,12 @@ struct XamlBridge::State {
               try {
                 // Endpoint naming is a shell/XAML implementation detail, not a
                 // Windows compatibility contract. Bounded attempts, no polling.
-                for (unsigned i = 1; i <= 64 && !self->shared->stopping; ++i) {
+                for (unsigned offset = 0; offset < 64 && !self->shared->stopping; ++offset) {
+                    const unsigned i = 1 + (self->firstEndpoint - 1 + offset) % 64;
                     const std::wstring endpoint = L"VisualDiagConnection" + std::to_wstring(i);
                     result = initialize(endpoint.c_str(), self->shared->targetPid, L"",
                         self->payload.c_str(), kXamlPayloadClsid, self->base.c_str());
+                    if (SUCCEEDED(result)) InterlockedExchange(&self->selectedEndpoint, i);
                     if (result != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) break;
                 }
                 if (SUCCEEDED(result)) {
@@ -72,7 +79,7 @@ struct XamlBridge::State {
             FreeLibrary(xaml);
         }
         if (!self->shared->stopping) {
-            InterlockedExchange(&self->shared->lastError, result);
+            InterlockedCompareExchange(&self->shared->lastError, result, E_PENDING);
             self->Notify();
         }
         if (SUCCEEDED(apartment)) CoUninitialize();
@@ -84,10 +91,15 @@ XamlBridge::XamlBridge() = default;
 XamlBridge::~XamlBridge() { Stop(); }
 
 HRESULT XamlBridge::Start(HWND owner, DWORD explorerPid, bool enabled) noexcept {
-    Stop();
+    unsigned first = 1;
+    if (state_ && state_->shared->targetPid == explorerPid && !AppliedCount() &&
+        LastError() == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) && state_->selectedEndpoint)
+        first = 1 + static_cast<unsigned>(state_->selectedEndpoint) % 64;
+    if (state_ && FAILED(Stop())) return error_;
     try {
         if (!explorerPid || !IsWindow(owner)) return error_ = E_INVALIDARG;
         auto state = std::make_shared<State>();
+        state->firstEndpoint = first;
         GUID id{};
         HRESULT hr = CoCreateGuid(&id);
         if (FAILED(hr)) return error_ = hr;
@@ -110,23 +122,55 @@ HRESULT XamlBridge::Start(HWND owner, DWORD explorerPid, bool enabled) noexcept 
         wchar_t temp[MAX_PATH + 1]{};
         const DWORD count = GetTempPathW(MAX_PATH, temp);
         if (!count || count >= MAX_PATH) return error_ = HRESULT_FROM_WIN32(ERROR_BAD_PATHNAME);
-        state->directory = std::wstring(temp) + L"ClearTaskbar-" + guid;
-        if (!CreateDirectoryW(state->directory.c_str(), nullptr)) return error_ = WinError();
-        state->payload = state->directory + L"\\ClearTaskbar.Xaml.dll";
         const HRSRC resource = FindResourceW(nullptr, MAKEINTRESOURCEW(kXamlPayloadResource), RT_RCDATA);
         if (!resource) return error_ = WinError();
         const HGLOBAL loaded = LoadResource(nullptr, resource);
         const void* data = loaded ? LockResource(loaded) : nullptr;
         const DWORD size = SizeofResource(nullptr, resource);
         if (!data || !size) return error_ = HRESULT_FROM_WIN32(ERROR_RESOURCE_DATA_NOT_FOUND);
-        HANDLE file = CreateFileW(state->payload.c_str(), GENERIC_WRITE, FILE_SHARE_READ,
-            nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-        if (file == INVALID_HANDLE_VALUE) return error_ = WinError();
-        DWORD written = 0;
-        const BOOL ok = WriteFile(file, data, size, &written, nullptr);
-        const DWORD writeError = GetLastError();
-        CloseHandle(file);
-        if (!ok || written != size) return error_ = HRESULT_FROM_WIN32(ok ? ERROR_WRITE_FAULT : writeError);
+        // Choose a reusable name per payload version. Compare every byte before
+        // loading and hold a read lock through attachment (the hash is only a name).
+        const auto bytes = static_cast<const BYTE*>(data);
+        UINT64 hash = 14695981039346656037ull;
+        for (DWORD i = 0; i < size; ++i) hash = (hash ^ bytes[i]) * 1099511628211ull;
+        const auto directory = std::wstring(temp) + L"ClearTaskbar-Xaml-" + std::to_wstring(hash);
+        if (!CreateDirectoryW(directory.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
+            return error_ = WinError();
+        if (GetFileAttributesW(directory.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return error_ = E_ACCESSDENIED;
+        const auto payload = directory + L"\\ClearTaskbar.Xaml.dll";
+        if (GetFileAttributesW(payload.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            const auto staging = directory + L"\\" + guid + L".tmp";
+            HANDLE file = CreateFileW(staging.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                FILE_ATTRIBUTE_TEMPORARY, nullptr);
+            if (file == INVALID_HANDLE_VALUE) return error_ = WinError();
+            DWORD written = 0;
+            const BOOL ok = WriteFile(file, data, size, &written, nullptr);
+            const DWORD writeError = GetLastError();
+            CloseHandle(file);
+            if (!ok || written != size) {
+                DeleteFileW(staging.c_str());
+                return error_ = HRESULT_FROM_WIN32(ok ? ERROR_WRITE_FAULT : writeError);
+            }
+            if (!MoveFileExW(staging.c_str(), payload.c_str(), MOVEFILE_WRITE_THROUGH)) {
+                const DWORD moveError = GetLastError();
+                DeleteFileW(staging.c_str());
+                if (moveError != ERROR_ALREADY_EXISTS && moveError != ERROR_FILE_EXISTS)
+                    return error_ = HRESULT_FROM_WIN32(moveError);
+            }
+        }
+        state->payloadLock = CreateFileW(payload.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+            OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (state->payloadLock == INVALID_HANDLE_VALUE) return error_ = WinError();
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!GetFileInformationByHandle(state->payloadLock, &info) ||
+            (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) || info.nFileSizeHigh ||
+            info.nFileSizeLow != size) return error_ = E_FAIL;
+        std::vector<BYTE> verified(size);
+        DWORD read{};
+        if (!ReadFile(state->payloadLock, verified.data(), size, &read, nullptr) ||
+            read != size || std::memcmp(data, verified.data(), size)) return error_ = E_FAIL;
+        state->payload = payload;
+        state->directory = directory;
         auto argument = std::make_unique<std::shared_ptr<State>>(state);
         state->worker = CreateThread(nullptr, 0, State::Attach, argument.get(), 0, nullptr);
         if (!state->worker) return error_ = WinError();

@@ -135,6 +135,11 @@ struct Record : std::enable_shared_from_this<Record> {
                             self->channel->Error(HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED));
                             return;
                         }
+                        // An animation can change effective opacity while our local
+                        // zero stays in place. Preserve the pre-override local value.
+                        auto localNumber = value.try_as<wf::IPropertyValue>();
+                        if (localNumber && localNumber.Type() == wf::PropertyType::Double &&
+                            localNumber.GetDouble() == 0.0) return;
                         self->savedLocal = value;
                         self->Apply(self->channel->Enabled());
                     } catch (...) { self->channel->Error(winrt::to_hresult()); }
@@ -220,7 +225,13 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
                 if (context) {
                     const auto it = context->records.find(visual.Handle);
                     if (it != context->records.end()) {
-                        it->second->Cleanup(); context->records.erase(it); channel->Notify();
+                        it->second->Cleanup();
+                        context->records.erase(it);
+                        if (context->records.empty()) {
+                            std::lock_guard lock(mutex);
+                            contexts.erase(GetCurrentThreadId());
+                        }
+                        channel->Notify();
                     }
                 }
             } catch (...) { channel->Error(winrt::to_hresult()); }
@@ -254,8 +265,7 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
             record->channel = channel;
             record->Register(element);
             context->records.emplace(visual.Handle, record);
-            record->Apply(channel->Enabled());
-            channel->Error(S_OK);
+            if (record->Apply(channel->Enabled()) && record->changed) channel->Error(S_OK);
         } catch (...) { channel->Error(winrt::to_hresult()); }
         return S_OK; // A malformed/changed shell tree must never fault Explorer.
     }
@@ -301,9 +311,11 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
             const HRESULT hr = self->service->AdviseVisualTreeChange(self.get());
             advised = SUCCEEDED(hr);
             if (FAILED(hr)) self->channel->Error(hr);
-            else if (!self->channel->state->appliedCount && self->channel->Enabled())
-                self->channel->Error(HRESULT_FROM_WIN32(ERROR_NOT_FOUND));
-            else self->channel->Error(S_OK);
+            else {
+                InterlockedCompareExchange(&self->channel->state->lastError,
+                    HRESULT_FROM_WIN32(ERROR_NOT_FOUND), E_PENDING);
+                self->channel->Notify();
+            }
             SetEvent(self->channel->ready);
             if (advised) {
                 HANDLE events[]{self->channel->owner, self->channel->changed};

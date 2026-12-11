@@ -126,3 +126,5 @@ Son EXE'nin 15 saniyelik, fare/klavye girdisi kullanmayan smoke testi de normal 
 `dumpbin` EXE'nin PE32+ x64 (`8664`) Windows GUI olduğunu doğruladı. Statik import tablosu yalnız Windows DLL'lerini içeriyor: ADVAPI32, GDI32, SHELL32, USER32, ole32, OLEAUT32, KERNEL32. UIAutomation ve Windows.UI.Xaml işletim sistemi tarafından COM/LoadLibrary üzerinden ayrıca yüklenir; statik import listesinde görünmemeleri kullanılmadıkları anlamına gelmez.
 
 Son hata incelemesinin ayrıntıları ve doğrulama sınırları [REVIEW.md](REVIEW.md) içinde bulunur.
+
+0.1.1 x64 Release derlemesinde aynı iki CTest paketi geçti. Son kısa Explorer testinin sayaçları [0.1.1 çalışma kaydında](live-smoke-0.1.1.txt), yeni bulgular ve test sınırları [inceleme raporunda](REVIEW.md) yer alır.

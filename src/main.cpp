@@ -18,7 +18,7 @@ constexpr wchar_t kDiagnosticClass[] = L"ClearTaskbar.Diagnostics.1";
 constexpr UINT kDirty = WM_APP + 1, kResults = WM_APP + 2, kTray = WM_APP + 3;
 constexpr UINT kGuardDead = WM_APP + 4;
 constexpr UINT kNativeEvent = WM_APP + 5;
-constexpr UINT_PTR kDebounce = 1, kRetry = 2, kDiagnosticTimeout = 3, kSmokeTimeout = 4, kScanTimeout = 5;
+constexpr UINT_PTR kDebounce = 1, kRetry = 2, kDiagnosticTimeout = 3, kSmokeTimeout = 4, kScanTimeout = 5, kXamlRetry = 6;
 enum : UINT { Transparency = 100, ClickThrough, Startup, Restore, Exit };
 struct Options { bool transparency = true; bool clickThrough = true; };
 std::wstring ExePath() { wchar_t path[32768]{}; GetModuleFileNameW(nullptr, path, 32768); return path; }
@@ -54,7 +54,7 @@ constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Ru
 bool StartsWithWindows() {
     wchar_t value[32768]{}; DWORD size = sizeof(value), type{};
     if (RegGetValueW(HKEY_CURRENT_USER, kRunKey, L"ClearTaskbar", RRF_RT_REG_SZ, &type, value, &size) != ERROR_SUCCESS) return false;
-    return value == (L"\"" + ExePath() + L"\"");
+    return _wcsicmp(value, (L"\"" + ExePath() + L"\"").c_str()) == 0;
 }
 bool SetStartup(bool enable) {
     HKEY key{};
@@ -90,6 +90,7 @@ HICON MakeIcon() {
     ICONINFO info{}; info.fIcon = TRUE; info.hbmColor = color; info.hbmMask = mask;
     HICON icon = CreateIconIndirect(&info); DeleteObject(color); DeleteObject(mask); return icon;
 }
+void CALLBACK WinEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
 struct App;
 App* gApp{};
 struct App {
@@ -110,6 +111,23 @@ struct App {
     std::wstring diagnosticPath, status = L"Starting";
     std::vector<HWND> windows;
     std::vector<HWINEVENTHOOK> hooks;
+    DWORD hookPid{};
+    uint64_t inFlight{};
+    unsigned scanRetries{}, xamlRetries{};
+    bool retryArmed{};
+    void BindHooks(DWORD pid) {
+        if (diagnostic || pid == hookPid) return;
+        for (auto hook : hooks) if (hook) UnhookWinEvent(hook);
+        hooks.clear();
+        hookPid = pid;
+        if (!pid) return;
+        for (auto range : {std::pair{EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE},
+                           std::pair{EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER},
+                           std::pair{EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE},
+                           std::pair{EVENT_OBJECT_STATECHANGE, EVENT_OBJECT_STATECHANGE}})
+            hooks.push_back(SetWinEventHook(range.first, range.second, nullptr, WinEvent, pid, 0,
+                                               WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
+    }
     void Save() {
         auto file = IniPath();
         bool ok = WritePrivateProfileStringW(L"ClearTaskbar", L"Transparency", options.transparency ? L"1" : L"0", file.c_str()) != 0;
@@ -144,7 +162,12 @@ struct App {
         ++refreshCount;
         KillTimer(hwnd, kDebounce); timerArmed = false;
         windows = FindTaskbars(); regions.Retain(windows);
+        DWORD shellPid{};
+        GetWindowThreadProcessId(GetShellWindow(), &shellPid);
+        if (!shellPid && !windows.empty()) GetWindowThreadProcessId(windows.front(), &shellPid);
+        BindHooks(shellPid);
         if (windows.empty()) {
+            scanPending = false; KillTimer(hwnd, kScanTimeout);
             scanner->Request({}, generation);
             xaml.Stop(); xamlPid = 0;
             status = L"Waiting for Explorer"; Tray();
@@ -156,7 +179,7 @@ struct App {
         retries = 0; KillTimer(hwnd, kRetry);
         if (!diagnostic && options.transparency) {
             DWORD pid{}; GetWindowThreadProcessId(windows.front(), &pid);
-            if (xamlPid != pid) { xaml.Stop(); xamlPid = pid; xaml.Start(hwnd, pid, true); }
+            if (xamlPid != pid) { xamlPid = pid; xaml.Start(hwnd, pid, true); ScheduleXamlRetry(); }
             else xaml.SetEnabled(true);
         }
         if (diagnostic || options.clickThrough) {
@@ -171,17 +194,37 @@ struct App {
                 if (diagnostic || StableVisible(window)) visible.push_back(window);
                 else regions.Restore(window);
             }
+            if (scanPending) return; // The outstanding query owns its deadline.
+            inFlight = generation;
             scanner->Request(std::move(visible), generation);
             if (!diagnostic && !scanPending) {
                 scanPending = true; SetTimer(hwnd, kScanTimeout, 3000, nullptr);
             }
         } else { regions.RestoreAll(); status = L"Click-through off"; Tray(); }
     }
+    void ScheduleXamlRetry() {
+        const HRESULT hr = xaml.LastError();
+        if (!retryArmed && options.transparency && xamlRetries < 3 && FAILED(hr) &&
+            hr != E_PENDING && !xaml.AppliedCount()) {
+            retryArmed = SetTimer(hwnd, kXamlRetry, 1500u << xamlRetries, nullptr) != 0;
+        }
+    }
     void Results() {
         ++resultCount;
         uint64_t batchGeneration = UINT64_MAX;
         auto layouts = scanner->TakeResults(&batchGeneration);
-        if (batchGeneration == UINT64_MAX || batchGeneration != generation) return;
+        if (batchGeneration == UINT64_MAX) return;
+        if (scanPending && batchGeneration == inFlight) {
+            KillTimer(hwnd, kScanTimeout);
+            scanPending = false;
+            scanRetries = 0;
+            if (batchGeneration != generation) {
+                regions.RestoreAll();
+                Dirty();
+                return;
+            }
+        }
+        if (batchGeneration != generation) return;
         if (diagnostic) { WriteReport(layouts); DestroyWindow(hwnd); return; }
         if (!options.clickThrough || stopping) return;
         KillTimer(hwnd, kScanTimeout); scanPending = false;
@@ -276,7 +319,7 @@ struct App {
         if (stopping) return; stopping = true;
         for (auto hook : hooks) if (hook) UnhookWinEvent(hook);
         hooks.clear(); KillTimer(hwnd, kDebounce); KillTimer(hwnd, kRetry); KillTimer(hwnd, kDiagnosticTimeout);
-        KillTimer(hwnd, kSmokeTimeout);
+        KillTimer(hwnd, kXamlRetry); KillTimer(hwnd, kSmokeTimeout);
         KillTimer(hwnd, kScanTimeout);
         scanner.reset(); regions.RestoreAll(); restoreResult = xaml.Stop(); guard.Stop();
         if (trayAdded) { NOTIFYICONDATAW n{sizeof(n)}; n.hWnd = hwnd; n.uID = 1; Shell_NotifyIconW(NIM_DELETE, &n); }
@@ -300,10 +343,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
         app->hwnd = hwnd; SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(app));
     }
     if (!app) return DefWindowProcW(hwnd, message, wp, lp);
-    if (message == app->taskbarCreated && message) { app->trayAdded = false; app->Tray(true); app->Dirty(); return 0; }
+    if (message == app->taskbarCreated && message) { app->xamlRetries = 0; app->trayAdded = false; app->Tray(true); app->Dirty(); return 0; }
     if (message == app->quitMessage && message) { DestroyWindow(hwnd); return 0; }
     switch (message) {
-    case kDirty: app->Dirty(); return 0;
+    case kDirty: app->scanner->AcknowledgeDirty(); app->Dirty(); return 0;
     case kResults: app->Results(); return 0;
     case kNativeEvent:
         if (wp == EVENT_OBJECT_LOCATIONCHANGE && !StableVisible(reinterpret_cast<HWND>(lp)))
@@ -318,9 +361,19 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
         else if (wp == kRetry) { KillTimer(hwnd, kRetry); app->Dirty(); }
         else if (wp == kDiagnosticTimeout) { app->WriteReport({}); DestroyWindow(hwnd); }
         else if (wp == kSmokeTimeout) app->FinishSmoke();
+        else if (wp == kXamlRetry) {
+            KillTimer(hwnd, kXamlRetry); app->retryArmed = false;
+            if (app->options.transparency && !app->xaml.AppliedCount() && FAILED(app->xaml.LastError())) {
+                ++app->xamlRetries;
+                app->xamlPid = 0;
+                app->Dirty();
+            }
+        }
         else if (wp == kScanTimeout) {
+            if (!app->scanPending) return 0;
             KillTimer(hwnd, kScanTimeout); app->scanPending = false; app->regions.RestoreAll();
             ++app->generation; // Results from this timed-out request must never reinstall its old mask.
+            if (++app->scanRetries <= 2) app->Dirty();
             app->status = L"Layout query timed out; click-through paused"; app->Tray();
         }
         return 0;
@@ -336,7 +389,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
     case WM_DESTROY: app->Shutdown(); PostQuitMessage(0); return 0;
     default:
         if (message == WM_APP + 41) {
-            app->Tray(); // XAML status must not overwrite the independent click-through status.
+            app->ScheduleXamlRetry(); app->Tray(); // XAML status must not overwrite the independent click-through status.
             return 0;
         }
         return DefWindowProcW(hwnd, message, wp, lp);
@@ -378,14 +431,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     if (!window) { if (singleton) CloseHandle(singleton); return 2; }
     gApp = &app; app.icon = MakeIcon(); app.Tray(true);
     app.scanner = std::make_unique<UiaScanner>(window, kDirty, kResults);
-    if (!app.diagnostic) {
-        for (auto range : {std::pair{EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE},
-                           std::pair{EVENT_OBJECT_REORDER, EVENT_OBJECT_REORDER},
-                           std::pair{EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE},
-                           std::pair{EVENT_OBJECT_STATECHANGE, EVENT_OBJECT_STATECHANGE}})
-            app.hooks.push_back(SetWinEventHook(range.first, range.second, nullptr, WinEvent, 0, 0,
-                                               WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
-    } else SetTimer(window, kDiagnosticTimeout, 10000, nullptr);
+    if (app.diagnostic) SetTimer(window, kDiagnosticTimeout, 10000, nullptr);
     if (app.smokeTest) SetTimer(window, kSmokeTimeout, 15000, nullptr);
     app.Dirty();
     MSG msg{};

@@ -1,6 +1,6 @@
 # ClearTaskbar
 
-Windows 11 x64 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. Bu sürüm **0.1.0 — deneysel ilk sürümdür**. Kaynak kodu ve Release EXE derlenmiştir; tüm Windows 11 işlevlerinin doğrulandığı bir kararlı sürüm olarak sunulmaz.
+Windows 11 x64 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. Bu sürüm **0.1.1 deneysel sürümüdür**. Kaynak kodu ve Release EXE derlenmiştir; tüm Windows 11 işlevlerinin doğrulandığı bir kararlı sürüm olarak sunulmaz.
 
 ## Gerçekte ne yapıyor?
 
@@ -14,7 +14,7 @@ Görsel şeffaflık ayrı uygulanır: EXE içine gömülü native XAML Diagnosti
 - Otomatik testlerde farklı süreçlerdeki pencereler arasında `WindowFromPoint` hedeflemesi, simge bölgelerinin korunması ve bölge geri yüklemesi geçti. Bu test fiziksel fare tıklaması değildir.
 - Native UIA testinde kontrol ekleme, fiziksel koordinatlar, geçersiz pencere ve belirsiz geometri reddi geçti.
 - Windows 11 build 26300.9974 üzerinde 15 saniyelik çalışma testinde XAML bağlantısı başarılı oldu; iki arka plan öğesi değiştirildi ve geri yükleme onayı alındı. Görev çubuğu otomatik gizlenmiş olduğundan bu testte giriş bölgesi uygulanmadı.
-- İki kısa testte ana süreç working set'i **19,3–25,2 MiB**, private bytes **2,7–3,8 MiB** ölçüldü. Son düzeltilmiş sürümün ölçümü 26.464.256 bayt working set ve 3.997.696 bayt private bytes oldu. **Toplam RAM'in 10 MB altında olduğu hedefi sağlanmış sayılmaz.** Koruma süreci ve Explorer içindeki ek yük bu ana süreç ölçümüne dahil değildir.
+- İki kısa testte ana süreç working set'i **19,3–25,2 MiB**, private bytes **2,7–3,8 MiB** ölçüldü. 0.1.0 sürümünün son ölçümü 26.464.256 bayt working set ve 3.997.696 bayt private bytes oldu. **Toplam RAM'in 10 MB altında olduğu hedefi sağlanmış sayılmaz.** Koruma süreci ve Explorer içindeki ek yük bu ana süreç ölçümüne dahil değildir.
 - Discord'da gerçek tıklama, açılır görev çubuğunun tekrarlı davranışı, Explorer yeniden başlatma, çoklu monitör / karma DPI ve tüm görünür simgelerin korunması henüz doğrulanmadı. Beş dakikalık idle CPU ölçümü yapılmadı.
 
 Tam test kaydı ve kalan kabul senaryoları: [docs/TESTING.md](docs/TESTING.md). Mimari, kaynak araştırması ve lisans yaklaşımı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Hata incelemesi, düzeltmeler ve Rust karşılaştırması: [docs/REVIEW.md](docs/REVIEW.md).
@@ -48,7 +48,7 @@ Her monitör ayrı keşfedilir; fiziksel koordinatlar tekrar DPI ile çarpılmaz
 
 Dağıtım için yalnız EXE gerekir. Çalışırken aynı EXE'nin bir koruma süreci başlatılır; ana sürecin sona ermesini işletim sistemi olayıyla bekler. Kurtarma kayıtları atomik çift tamponla yayımlanır ve başkasının sonradan değiştirdiği bölge ezilmez. Sistem dosyaları değiştirilmez.
 
-XAML DLL çalışma sırasında `%TEMP%\ClearTaskbar-{GUID}\ClearTaskbar.Xaml.dll` konumuna çıkarılır. Windows tanılama altyapısı DLL'yi Explorer içinde yüklü tutabilir. Bu durumda görsel değişiklikler geri alınsa da **DLL belleği ve geçici dosya Explorer kapanana kadar kalabilir**. Uygulama çıkışta silmeyi dener; Explorer'ı zorla kapatmaz. Dolayısıyla sıfır geçici dosya veya tamamen boşaltılan Explorer modülü garantisi yoktur.
+XAML DLL çalışma sırasında `%TEMP%\ClearTaskbar-Xaml-{içerik-kodu}\ClearTaskbar.Xaml.dll` konumuna çıkarılır. Windows tanılama altyapısı DLL'yi Explorer içinde yüklü tutabilir. Bu durumda görsel değişiklikler geri alınsa da **DLL belleği ve geçici dosya Explorer kapanana kadar kalabilir**. Uygulama çıkışta silmeyi dener; Explorer'ı zorla kapatmaz. Dolayısıyla sıfır geçici dosya veya tamamen boşaltılan Explorer modülü garantisi yoktur.
 
 Donmuş Explorer veya işletim sistemi arızası halinde tüm geri yüklemeler garanti edilemez. XAML geri yükleme beklemesi 3 saniye ile sınırlıdır. Normal kurtarma için önce menüden Exit veya aşağıdaki `--exit` komutunu kullanın; gerekirse Windows'un kendi Explorer yeniden başlatma işlemi normal görev çubuğunu yeniden oluşturur.
 
