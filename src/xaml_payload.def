@@ -1,0 +1,4 @@
+LIBRARY "ClearTaskbar.Xaml.dll"
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

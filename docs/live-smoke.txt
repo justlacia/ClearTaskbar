@@ -1,0 +1,7 @@
+ClearTaskbar 15-second live smoke test
+Taskbars=1 autoHide=1 regions=0
+XamlHRESULT=0x0 appliedBackgrounds=2
+refreshCount=9 resultCount=9 dirtyGeneration=19
+mainWorkingSetBytes=26464256 mainPrivateBytes=3997696
+XamlRestoreHRESULT=0x0 remainingRegions=0
+Counts are instrumentation, not visual or physical mouse validation.

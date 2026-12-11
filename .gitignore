@@ -1,0 +1,12 @@
+/build/
+/dist/
+/.vs/
+/.idea/
+*.user
+*.suo
+*.pdb
+*.obj
+*.ilk
+ClearTaskbar.ini
+*-diagnostics.txt
+desktop-probe.txt

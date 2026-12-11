@@ -1,0 +1,80 @@
+Start testing: Dec 11 22:07 Turkey Standard Time
+----------------------------------------------------------
+1/2 Testing: region_geometry_and_hit_test
+1/2 Test: region_geometry_and_hit_test
+Command: "build/Release/region_tests.exe"
+Directory: build
+"region_geometry_and_hit_test" start time: Dec 11 22:07 Turkey Standard Time
+Output:
+----------------------------------------------------------
+PASS physical geometry on a negative-coordinate monitor
+PASS first icon is retained
+PASS second disjoint icon is retained
+PASS gap between icon rectangles is a real region hole
+PASS blank left area is outside the window region
+PASS system tray rectangle is retained
+PASS padding above a control is not guessed clickable
+PASS 150-percent physical pixels are not scaled a second time
+PASS controls are clipped to the taskbar rectangle with exclusive right/bottom edges
+PASS RTL window coordinates mirror the control region
+PASS native auto-hide retains a two-physical-pixel bottom activation strip
+PASS hidden taskbar keeps its top wake-up edge before the move callback arrives
+PASS no extra edge is retained when auto-hide is disabled
+PASS region snapshots are exact independent copies
+PASS empty control sets are rejected
+PASS wholly off-taskbar controls are rejected
+PASS zero-width geometry is rejected
+PASS unsupported huge geometry is rejected
+PASS register test-owned underlying window
+PASS create test-owned underlying window
+PASS launch separate test-owned target process
+PASS target process publishes its window
+PASS target and underlying window have different processes
+PASS unmodified top window receives hit testing
+PASS recovery process starts for isolated native test
+PASS SetWindowRgn accepts the cross-process taskbar window
+PASS native WindowFromPoint resolves a region hole to the underlying process
+PASS native WindowFromPoint retains the target control island
+PASS restoring the original region restores original hit testing
+PASS original absence of an explicit region is restored
+PASS test host applies region and exits without destructors
+PASS guardian restores region after abrupt owner death
+PASS test host applies region and exits without destructors
+PASS guardian recovers crash between snapshot publication and region change
+Failures=0. WindowFromPoint validates native hit targeting, not physical mouse delivery.
+<end of output>
+Test time =   0.24 sec
+----------------------------------------------------------
+Test Passed.
+"region_geometry_and_hit_test" end time: Dec 11 22:07 Turkey Standard Time
+"region_geometry_and_hit_test" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/2 Testing: native_uia_dynamic_controls
+2/2 Test: native_uia_dynamic_controls
+Command: "build/Release/scanner_tests.exe"
+Directory: build
+"native_uia_dynamic_controls" start time: Dec 11 22:07 Turkey Standard Time
+Output:
+----------------------------------------------------------
+stage=0 valid=1 generation=5 controls=1 error=
+PASS latest request returns one native button
+PASS control bounds are physical screen coordinates
+stage=1 valid=1 generation=6 controls=2 error=
+PASS dynamic addition is measured in a fresh generation
+stage=2 valid=0 generation=7 controls=0 error=Taskbar UI Automation root unavailable (0x80040201)
+PASS unavailable HWND fails open with an explanation
+stage=3 valid=0 generation=8 controls=0 error=An actionable control spans most of the taskbar; refusing to guess
+PASS ambiguous full-width actionable geometry is rejected
+PASS empty cancellation batch retains its generation
+PASS duplicate result notification cannot be mistaken for a new empty batch
+Failures=0; observed dirty events=1 (provider-dependent).
+<end of output>
+Test time =   0.09 sec
+----------------------------------------------------------
+Test Passed.
+"native_uia_dynamic_controls" end time: Dec 11 22:07 Turkey Standard Time
+"native_uia_dynamic_controls" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 11 22:07 Turkey Standard Time
