@@ -1,6 +1,8 @@
+#include "resource.h"
 #include "regions.hpp"
 #include "uia_scanner.hpp"
 #include "xaml_bridge.hpp"
+#include "xaml_retry.hpp"
 #include <shellapi.h>
 #include <windowsx.h>
 #include <psapi.h>
@@ -71,24 +73,8 @@ bool SetStartup(bool enable) {
     RegCloseKey(key); return status == ERROR_SUCCESS;
 }
 HICON MakeIcon() {
-    BITMAPV5HEADER header{}; header.bV5Size = sizeof(header); header.bV5Width = 32;
-    header.bV5Height = -32; header.bV5Planes = 1; header.bV5BitCount = 32;
-    header.bV5Compression = BI_BITFIELDS;
-    header.bV5RedMask = 0x00ff0000; header.bV5GreenMask = 0x0000ff00;
-    header.bV5BlueMask = 0x000000ff; header.bV5AlphaMask = 0xff000000;
-    void* bits{};
-    HDC dc = GetDC(nullptr);
-    HBITMAP color = CreateDIBSection(dc, reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS, &bits, nullptr, 0);
-    ReleaseDC(nullptr, dc);
-    if (!color || !bits) return CopyIcon(LoadIconW(nullptr, IDI_APPLICATION));
-    ZeroMemory(bits, 32 * 32 * 4);
-    auto pixels = static_cast<DWORD*>(bits);
-    for (int y = 8; y < 24; ++y) for (int x = 3; x < 29; ++x)
-        if (y == 8 || y == 23 || x == 3 || x == 28 ||
-            (y >= 13 && y <= 18 && ((x >= 8 && x <= 12) || (x >= 18 && x <= 22)))) pixels[y * 32 + x] = 0xff5eead4;
-    BYTE zeros[128]{}; HBITMAP mask = CreateBitmap(32, 32, 1, 1, zeros);
-    ICONINFO info{}; info.fIcon = TRUE; info.hbmColor = color; info.hbmMask = mask;
-    HICON icon = CreateIconIndirect(&info); DeleteObject(color); DeleteObject(mask); return icon;
+    return static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_CLEARTASKBAR),
+        IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
 }
 void CALLBACK WinEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
 struct App;
@@ -213,11 +199,15 @@ struct App {
         const HRESULT hr = xaml.LastError();
         return options.transparency && FAILED(hr) && hr != E_PENDING && !xaml.AppliedCount();
     }
-    void ScheduleXamlRetry() {
+    RetryAction NextRetry() const {
         const HRESULT hr = xaml.LastError();
         const bool nextCandidate = hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) && xaml.HasNextCandidate();
-        if (!retryArmed && Retryable() && (nextCandidate || xamlRetries < 3)) {
-            const UINT delay = nextCandidate ? 1000u : (1500u << xamlRetries);
+        return XamlRetryAction(Retryable(), nextCandidate, xamlRetries);
+    }
+    void ScheduleXamlRetry() {
+        const auto action = NextRetry();
+        if (!retryArmed && action != RetryAction::stop) {
+            const UINT delay = action == RetryAction::nextCandidate ? 1000u : (1500u << xamlRetries);
             retryDue = GetTickCount64() + delay;
             retryArmed = SetTimer(hwnd, kXamlRetry, delay, nullptr) != 0;
         }
@@ -391,8 +381,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
         else if (wp == kXamlRetry) {
             if (!app->retryArmed || GetTickCount64() < app->retryDue) return 0;
             KillTimer(hwnd, kXamlRetry); app->retryArmed = false;
-            if (app->Retryable()) {
-                if (!app->xaml.HasNextCandidate() || app->xaml.LastError() != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) ++app->xamlRetries;
+            const auto action = app->NextRetry();
+            if (action != RetryAction::stop) {
+                if (action == RetryAction::newPass) {
+                    ++app->xamlRetries;
+                    app->xaml.ResetCandidates();
+                }
                 app->xamlPid = 0;
                 app->Dirty();
             }

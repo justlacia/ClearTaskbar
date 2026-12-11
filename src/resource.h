@@ -1,0 +1,1 @@
+#define IDI_CLEARTASKBAR 101

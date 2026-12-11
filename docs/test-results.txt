@@ -1,10 +1,25 @@
-Start testing: Dec 11 22:25 Turkey Standard Time
+Start testing: Dec 11 22:30 Turkey Standard Time
 ----------------------------------------------------------
-1/2 Testing: region_geometry_and_hit_test
-1/2 Test: region_geometry_and_hit_test
+1/3 Testing: xaml_retry_after_empty_pass
+1/3 Test: xaml_retry_after_empty_pass
+Command: "build/Release/xaml_retry_tests.exe"
+Directory: build
+"xaml_retry_after_empty_pass" start time: Dec 11 22:30 Turkey Standard Time
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.04 sec
+----------------------------------------------------------
+Test Passed.
+"xaml_retry_after_empty_pass" end time: Dec 11 22:30 Turkey Standard Time
+"xaml_retry_after_empty_pass" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/3 Testing: region_geometry_and_hit_test
+2/3 Test: region_geometry_and_hit_test
 Command: "build/Release/region_tests.exe"
 Directory: build
-"region_geometry_and_hit_test" start time: Dec 11 22:25 Turkey Standard Time
+"region_geometry_and_hit_test" start time: Dec 11 22:30 Turkey Standard Time
 Output:
 ----------------------------------------------------------
 PASS physical geometry on a negative-coordinate monitor
@@ -43,18 +58,18 @@ PASS test host applies region and exits without destructors
 PASS guardian recovers crash between snapshot publication and region change
 Failures=0. WindowFromPoint validates native hit targeting, not physical mouse delivery.
 <end of output>
-Test time =   0.16 sec
+Test time =   0.17 sec
 ----------------------------------------------------------
 Test Passed.
-"region_geometry_and_hit_test" end time: Dec 11 22:25 Turkey Standard Time
+"region_geometry_and_hit_test" end time: Dec 11 22:30 Turkey Standard Time
 "region_geometry_and_hit_test" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-2/2 Testing: native_uia_dynamic_controls
-2/2 Test: native_uia_dynamic_controls
+3/3 Testing: native_uia_dynamic_controls
+3/3 Test: native_uia_dynamic_controls
 Command: "build/Release/scanner_tests.exe"
 Directory: build
-"native_uia_dynamic_controls" start time: Dec 11 22:25 Turkey Standard Time
+"native_uia_dynamic_controls" start time: Dec 11 22:30 Turkey Standard Time
 Output:
 ----------------------------------------------------------
 stage=0 valid=1 generation=5 controls=1 error=
@@ -73,8 +88,8 @@ Failures=0; observed dirty events=1 (provider-dependent).
 Test time =   0.05 sec
 ----------------------------------------------------------
 Test Passed.
-"native_uia_dynamic_controls" end time: Dec 11 22:25 Turkey Standard Time
+"native_uia_dynamic_controls" end time: Dec 11 22:30 Turkey Standard Time
 "native_uia_dynamic_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 11 22:25 Turkey Standard Time
+End testing: Dec 11 22:30 Turkey Standard Time

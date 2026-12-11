@@ -128,3 +128,5 @@ Son EXE'nin 15 saniyelik, fare/klavye girdisi kullanmayan smoke testi de normal 
 Son hata incelemesinin ayrıntıları ve doğrulama sınırları [REVIEW.md](REVIEW.md) içinde bulunur.
 
 0.1.1 x64 Release derlemesinde aynı iki CTest paketi geçti. Son kısa Explorer testinin sayaçları [0.1.1 çalışma kaydında](live-smoke-0.1.1.txt), yeni bulgular ve test sınırları [inceleme raporunda](REVIEW.md) yer alır.
+
+0.1.3 sürümünde erken Explorer bağlantısı için aday listesinin sınırlı yeniden taranması eklendi. xaml_retry_after_empty_pass karar testi ve iki mevcut paket geçti. Explorer soğuk başlangıç zamanlaması canlı olarak üretilmedi.
