@@ -27,7 +27,7 @@ Tam test kaydı ve kalan kabul senaryoları: [docs/TESTING.md](docs/TESTING.md).
 
 ## Kullanım
 
-1. `ClearTaskbar.exe` dosyasını yazılabilir, kalıcı bir klasöre koyun; yönetici olarak çalıştırmayın.
+1. `ClearTaskbar.exe` dosyasını yazılabilir, kalıcı bir klasöre (örneğin Belgelerim) koyun. Yönetici olarak çalıştırmayın.
 2. Normal şekilde başlatın. Ana pencere açılmaz; sistem tepsisindeki ClearTaskbar simgesine sağ tıklayın. Simge gizli simgeler bölümünde olabilir.
 3. Menü:
    - **Enable transparency:** XAML arka plan şeffaflığı isteğini açar/kapatır.
