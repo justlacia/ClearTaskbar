@@ -4,7 +4,7 @@
 
 I made ClearTaskbar for people who auto-hide the Windows 11 taskbar on an OLED display, and for anyone who likes a transparent taskbar. Even a fully transparent taskbar can catch a click meant for the window underneath. If Discord’s mute button sits behind an empty stretch of taskbar, for example, ClearTaskbar lets Windows target the underlying window while keeping taskbar buttons, the clock and the notification area clickable.
 
-[Download the experimental Windows x64 release](https://github.com/justlacia/ClearTaskbar/releases/tag/v0.1.3)
+[Download ClearTaskbar for Windows x64](https://github.com/justlacia/ClearTaskbar/releases/latest)
 
 ## Getting started
 

@@ -4,9 +4,9 @@
 
 Bu uygulamayı OLED ekranında Windows görev çubuğunu otomatik gizleyenler ve saydam bir görev çubuğunun görünümünü sevenler için yaptım. Görev çubuğu açıldığında simgelerin arasındaki görünmez boşluklar arkadaki pencerenin fare tıklamalarını yakalayabiliyor. ClearTaskbar bu boşluklarda tıklamanın alttaki pencereye ulaşmasını amaçlar. Örneğin Discord’un mikrofon düğmesi böyle bir boşluğun arkasında kalabilir.
 
-[Windows x64 için indir](https://github.com/justlacia/ClearTaskbar/releases/tag/v0.1.3)
+[Windows x64 için indir](https://github.com/justlacia/ClearTaskbar/releases/latest)
 
-Windows 11 x64 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. Bu sürüm **0.1.3 deneysel sürümüdür**. Kaynak kodu ve Release EXE derlenmiştir; tüm Windows 11 işlevlerinin doğrulandığı bir kararlı sürüm olarak sunulmaz.
+Windows 11 x64 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. **v1**, 0.1.3 derlemesini içerir.
 
 ## Gerçekte ne yapıyor?
 
