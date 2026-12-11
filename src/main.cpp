@@ -18,7 +18,7 @@ constexpr wchar_t kDiagnosticClass[] = L"ClearTaskbar.Diagnostics.1";
 constexpr UINT kDirty = WM_APP + 1, kResults = WM_APP + 2, kTray = WM_APP + 3;
 constexpr UINT kGuardDead = WM_APP + 4;
 constexpr UINT kNativeEvent = WM_APP + 5;
-constexpr UINT_PTR kDebounce = 1, kRetry = 2, kDiagnosticTimeout = 3, kSmokeTimeout = 4, kScanTimeout = 5, kXamlRetry = 6;
+constexpr UINT_PTR kDebounce = 1, kRetry = 2, kDiagnosticTimeout = 3, kSmokeTimeout = 4, kScanTimeout = 5, kXamlRetry = 6, kStaleMask = 7;
 enum : UINT { Transparency = 100, ClickThrough, Startup, Restore, Exit };
 struct Options { bool transparency = true; bool clickThrough = true; };
 std::wstring ExePath() { wchar_t path[32768]{}; GetModuleFileNameW(nullptr, path, 32768); return path; }
@@ -114,7 +114,8 @@ struct App {
     DWORD hookPid{};
     uint64_t inFlight{};
     unsigned scanRetries{}, xamlRetries{};
-    bool retryArmed{};
+    bool retryArmed{}, graceArmed{};
+    ULONGLONG retryDue{};
     void BindHooks(DWORD pid) {
         if (diagnostic || pid == hookPid) return;
         for (auto hook : hooks) if (hook) UnhookWinEvent(hook);
@@ -202,11 +203,23 @@ struct App {
             }
         } else { regions.RestoreAll(); status = L"Click-through off"; Tray(); }
     }
+    void ResetRetry() {
+        KillTimer(hwnd, kXamlRetry);
+        retryArmed = false;
+        xamlRetries = 0;
+        xaml.ResetCandidates();
+    }
+    bool Retryable() const {
+        const HRESULT hr = xaml.LastError();
+        return options.transparency && FAILED(hr) && hr != E_PENDING && !xaml.AppliedCount();
+    }
     void ScheduleXamlRetry() {
         const HRESULT hr = xaml.LastError();
-        if (!retryArmed && options.transparency && xamlRetries < 3 && FAILED(hr) &&
-            hr != E_PENDING && !xaml.AppliedCount()) {
-            retryArmed = SetTimer(hwnd, kXamlRetry, 1500u << xamlRetries, nullptr) != 0;
+        const bool nextCandidate = hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) && xaml.HasNextCandidate();
+        if (!retryArmed && Retryable() && (nextCandidate || xamlRetries < 3)) {
+            const UINT delay = nextCandidate ? 1000u : (1500u << xamlRetries);
+            retryDue = GetTickCount64() + delay;
+            retryArmed = SetTimer(hwnd, kXamlRetry, delay, nullptr) != 0;
         }
     }
     void Results() {
@@ -219,7 +232,18 @@ struct App {
             scanPending = false;
             scanRetries = 0;
             if (batchGeneration != generation) {
-                regions.RestoreAll();
+                for (const auto& l : layouts) {
+                    RECT now{};
+                    DWORD pid{};
+                    GetWindowThreadProcessId(l.taskbar, &pid);
+                    if (!l.valid || pid != l.processId || !StableVisible(l.taskbar) ||
+                        !GetWindowRect(l.taskbar, &now) || !EqualRect(&now, &l.windowRect))
+                        regions.Restore(l.taskbar);
+                }
+                if (regions.Count() && !graceArmed) {
+                    graceArmed = SetTimer(hwnd, kStaleMask, 250, nullptr) != 0;
+                    if (!graceArmed) regions.RestoreAll();
+                }
                 Dirty();
                 return;
             }
@@ -228,6 +252,7 @@ struct App {
         if (diagnostic) { WriteReport(layouts); DestroyWindow(hwnd); return; }
         if (!options.clickThrough || stopping) return;
         KillTimer(hwnd, kScanTimeout); scanPending = false;
+        KillTimer(hwnd, kStaleMask); graceArmed = false;
         bool failed = false;
         for (const auto& layout : layouts) {
             if (layout.generation != generation) continue;
@@ -291,6 +316,7 @@ struct App {
         DestroyMenu(menu); PostMessageW(hwnd, WM_NULL, 0, 0);
         switch (command) {
         case Transparency:
+            ResetRetry();
             options.transparency = !options.transparency; xaml.SetEnabled(options.transparency);
             // A failed Start may have no IPC state. Explicit re-enable must attach
             // again even though Explorer's PID has not changed.
@@ -307,6 +333,7 @@ struct App {
             if (!SetStartup(!StartsWithWindows())) Balloon(L"Startup setting failed", L"The per-user Windows Run entry could not be changed.");
             break;
         case Restore:
+            ResetRetry();
             options = {false, false}; regions.RestoreAll(); xaml.SetEnabled(false);
             scanner->Request({}, ++generation);
             KillTimer(hwnd, kScanTimeout); scanPending = false;
@@ -343,7 +370,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
         app->hwnd = hwnd; SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(app));
     }
     if (!app) return DefWindowProcW(hwnd, message, wp, lp);
-    if (message == app->taskbarCreated && message) { app->xamlRetries = 0; app->trayAdded = false; app->Tray(true); app->Dirty(); return 0; }
+    if (message == app->taskbarCreated && message) { app->ResetRetry(); app->trayAdded = false; app->Tray(true); app->Dirty(); return 0; }
     if (message == app->quitMessage && message) { DestroyWindow(hwnd); return 0; }
     switch (message) {
     case kDirty: app->scanner->AcknowledgeDirty(); app->Dirty(); return 0;
@@ -362,12 +389,18 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
         else if (wp == kDiagnosticTimeout) { app->WriteReport({}); DestroyWindow(hwnd); }
         else if (wp == kSmokeTimeout) app->FinishSmoke();
         else if (wp == kXamlRetry) {
+            if (!app->retryArmed || GetTickCount64() < app->retryDue) return 0;
             KillTimer(hwnd, kXamlRetry); app->retryArmed = false;
-            if (app->options.transparency && !app->xaml.AppliedCount() && FAILED(app->xaml.LastError())) {
-                ++app->xamlRetries;
+            if (app->Retryable()) {
+                if (!app->xaml.HasNextCandidate() || app->xaml.LastError() != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) ++app->xamlRetries;
                 app->xamlPid = 0;
                 app->Dirty();
             }
+        }
+        else if (wp == kStaleMask) {
+            KillTimer(hwnd, kStaleMask);
+            if (app->graceArmed) app->regions.RestoreAll();
+            app->graceArmed = false;
         }
         else if (wp == kScanTimeout) {
             if (!app->scanPending) return 0;

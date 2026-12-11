@@ -1,10 +1,10 @@
-Start testing: Dec 11 22:19 Turkey Standard Time
+Start testing: Dec 11 22:25 Turkey Standard Time
 ----------------------------------------------------------
 1/2 Testing: region_geometry_and_hit_test
 1/2 Test: region_geometry_and_hit_test
 Command: "build/Release/region_tests.exe"
 Directory: build
-"region_geometry_and_hit_test" start time: Dec 11 22:19 Turkey Standard Time
+"region_geometry_and_hit_test" start time: Dec 11 22:25 Turkey Standard Time
 Output:
 ----------------------------------------------------------
 PASS physical geometry on a negative-coordinate monitor
@@ -43,10 +43,10 @@ PASS test host applies region and exits without destructors
 PASS guardian recovers crash between snapshot publication and region change
 Failures=0. WindowFromPoint validates native hit targeting, not physical mouse delivery.
 <end of output>
-Test time =   0.19 sec
+Test time =   0.16 sec
 ----------------------------------------------------------
 Test Passed.
-"region_geometry_and_hit_test" end time: Dec 11 22:19 Turkey Standard Time
+"region_geometry_and_hit_test" end time: Dec 11 22:25 Turkey Standard Time
 "region_geometry_and_hit_test" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -54,7 +54,7 @@ Test Passed.
 2/2 Test: native_uia_dynamic_controls
 Command: "build/Release/scanner_tests.exe"
 Directory: build
-"native_uia_dynamic_controls" start time: Dec 11 22:19 Turkey Standard Time
+"native_uia_dynamic_controls" start time: Dec 11 22:25 Turkey Standard Time
 Output:
 ----------------------------------------------------------
 stage=0 valid=1 generation=5 controls=1 error=
@@ -70,11 +70,11 @@ PASS empty cancellation batch retains its generation
 PASS duplicate result notification cannot be mistaken for a new empty batch
 Failures=0; observed dirty events=1 (provider-dependent).
 <end of output>
-Test time =   0.07 sec
+Test time =   0.05 sec
 ----------------------------------------------------------
 Test Passed.
-"native_uia_dynamic_controls" end time: Dec 11 22:19 Turkey Standard Time
+"native_uia_dynamic_controls" end time: Dec 11 22:25 Turkey Standard Time
 "native_uia_dynamic_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 11 22:19 Turkey Standard Time
+End testing: Dec 11 22:25 Turkey Standard Time

@@ -57,3 +57,5 @@ Bu proje için **C++20 ile devam etmek** daha düşük değişiklik riski taşı
 Rust'ın güçlü yanı safe kodda bellek ve sahiplik güvenliğidir. Win32/COM sınırlarında yine API sözleşmelerine, handle yaşam döngüsüne, thread kurallarına ve gerektiğinde unsafe işlemlere dikkat gerekir. [Microsoft windows-rs](https://github.com/microsoft/windows-rs), [Rust: unsafe ve yabancı API sınırları](https://doc.rust-lang.org/book/ch20-01-unsafe-rust.html).
 
 Öncelik dil değişimi yerine görünür görev çubuğu kabul testleri, uzun süreli kaynak ölçümü ve sürüm bazlı uyumluluk olmalıdır. Rust'a geçiş, bellek güvenliği/ekip tercihi nedeniyle ayrıca değerlendirilebilir; bu teslimatta istenmediği için uygulama yeniden yazılmadı.
+
+0.1.2 sürümünde bekleyen XAML bağlantısında retry engellendi. Elle açma/kapatma retry durumunu sıfırlar. Eski ölçüm geldiğinde geçerli bölgeler 250 ms toleransla korunur. Hedefi bulunamayan başarılı bağlantılar sonraki aday taramasında atlanır. İki CTest paketi geçti. Üç özel senaryonun canlı kabul testleri henüz yapılmadı.

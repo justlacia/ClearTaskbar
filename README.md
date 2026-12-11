@@ -1,6 +1,6 @@
 # ClearTaskbar
 
-Windows 11 x64 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. Bu sürüm **0.1.1 deneysel sürümüdür**. Kaynak kodu ve Release EXE derlenmiştir; tüm Windows 11 işlevlerinin doğrulandığı bir kararlı sürüm olarak sunulmaz.
+Windows 11 x64 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. Bu sürüm **0.1.2 deneysel sürümüdür**. Kaynak kodu ve Release EXE derlenmiştir; tüm Windows 11 işlevlerinin doğrulandığı bir kararlı sürüm olarak sunulmaz.
 
 ## Gerçekte ne yapıyor?
 

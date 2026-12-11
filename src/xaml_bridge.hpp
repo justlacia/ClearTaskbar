@@ -37,10 +37,14 @@ public:
     // A hung Explorer cannot be forcibly repaired without risking its process.
     HRESULT Stop() noexcept;
     HRESULT LastError() const noexcept;
+    void ResetCandidates() noexcept { visited_ = 0; candidatePid_ = 0; }
+    bool HasNextCandidate() const noexcept;
     LONG AppliedCount() const noexcept;
 private:
     struct State;
     std::shared_ptr<State> state_;
+    UINT64 visited_{};
+    DWORD candidatePid_{};
     HRESULT error_ = S_FALSE;
 };
 }

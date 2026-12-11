@@ -18,6 +18,7 @@ void Close(HANDLE& handle) noexcept {
 struct XamlBridge::State {
     HANDLE mapping = nullptr, changed = nullptr, ready = nullptr, restored = nullptr;
     HANDLE worker = nullptr, payloadLock = nullptr;
+    UINT64 skip{};
     unsigned firstEndpoint = 1;
     volatile LONG selectedEndpoint{};
     XamlSharedState* shared = nullptr;
@@ -60,6 +61,7 @@ struct XamlBridge::State {
                 // Windows compatibility contract. Bounded attempts, no polling.
                 for (unsigned offset = 0; offset < 64 && !self->shared->stopping; ++offset) {
                     const unsigned i = 1 + (self->firstEndpoint - 1 + offset) % 64;
+                    if (self->skip & (1ull << (i-1))) continue;
                     const std::wstring endpoint = L"VisualDiagConnection" + std::to_wstring(i);
                     result = initialize(endpoint.c_str(), self->shared->targetPid, L"",
                         self->payload.c_str(), kXamlPayloadClsid, self->base.c_str());
@@ -90,16 +92,26 @@ struct XamlBridge::State {
 XamlBridge::XamlBridge() = default;
 XamlBridge::~XamlBridge() { Stop(); }
 
+bool XamlBridge::HasNextCandidate() const noexcept {
+    if (!state_ || !state_->selectedEndpoint) return false;
+    return (visited_ | (1ull << (state_->selectedEndpoint - 1))) != UINT64_MAX;
+}
 HRESULT XamlBridge::Start(HWND owner, DWORD explorerPid, bool enabled) noexcept {
+    const bool continuing = candidatePid_ == explorerPid;
+    if (!continuing) { visited_ = 0; candidatePid_ = explorerPid; }
     unsigned first = 1;
-    if (state_ && state_->shared->targetPid == explorerPid && !AppliedCount() &&
+    if (continuing && state_ && state_->shared->targetPid == explorerPid && !AppliedCount() &&
         LastError() == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) && state_->selectedEndpoint)
+    {
+        visited_ |= 1ull << (state_->selectedEndpoint - 1);
         first = 1 + static_cast<unsigned>(state_->selectedEndpoint) % 64;
+    }
     if (state_ && FAILED(Stop())) return error_;
     try {
         if (!explorerPid || !IsWindow(owner)) return error_ = E_INVALIDARG;
         auto state = std::make_shared<State>();
         state->firstEndpoint = first;
+        state->skip = visited_;
         GUID id{};
         HRESULT hr = CoCreateGuid(&id);
         if (FAILED(hr)) return error_ = hr;
