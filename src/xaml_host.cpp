@@ -2,6 +2,7 @@
 #include "xaml_bridge.hpp"
 #include <xamlom.h>
 #include "xaml_compat.hpp"
+#include "xaml_reconnect.hpp"
 #include <string>
 #include <new>
 #include <vector>
@@ -20,6 +21,7 @@ struct XamlBridge::State {
     HANDLE mapping = nullptr, changed = nullptr, ready = nullptr, restored = nullptr;
     HANDLE worker = nullptr, payloadLock = nullptr;
     bool ownsConnection{};
+    GUID session{};
     UINT64 skip{};
     unsigned firstEndpoint = 1;
     volatile LONG selectedEndpoint{};
@@ -48,6 +50,23 @@ struct XamlBridge::State {
             static_cast<std::shared_ptr<State>*>(raw));
         auto self = *holder;
         holder.reset();
+        // A compatible listener can reuse the original diagnostics service
+        // without initializing XAML Diagnostics a second time in Explorer.
+        try {
+            if (XamlReconnect::Send(self->shared->targetPid, self->session)) {
+                InterlockedExchange(&self->attachmentSucceeded, 1);
+                if (WaitForSingleObject(self->ready, 5000) != WAIT_OBJECT_0) {
+                    InterlockedCompareExchange(&self->shared->lastError,
+                        HRESULT_FROM_WIN32(ERROR_TIMEOUT), E_PENDING);
+                    self->Notify();
+                }
+                return 0;
+            }
+        } catch (...) {
+            InterlockedExchange(&self->shared->lastError, E_OUTOFMEMORY);
+            self->Notify();
+            return 0;
+        }
         HRESULT result = CheckXamlVersion(self->shared->targetPid, self->payload.c_str(), self->ownsConnection);
         if (FAILED(result)) {
             InterlockedExchange(&self->shared->lastError, result);
@@ -125,6 +144,7 @@ HRESULT XamlBridge::Start(HWND owner, DWORD explorerPid, bool enabled) noexcept 
         GUID id{};
         HRESULT hr = CoCreateGuid(&id);
         if (FAILED(hr)) return error_ = hr;
+        state->session = id;
         wchar_t guid[40]{};
         StringFromGUID2(id, guid, 40);
         state->base = L"Local\\ClearTaskbar.Xaml." + std::wstring(guid);

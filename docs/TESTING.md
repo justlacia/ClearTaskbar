@@ -137,3 +137,9 @@ Son hata incelemesinin ayrıntıları ve doğrulama sınırları [REVIEW.md](REV
 - During three test-window cycles the active region expanded immediately, settled in about 300 ms and returned to the original bounds after close. Start was opened and closed. Two complete auto-hide cycles were observed on one monitor. Exit removed the applied region.
 - Explorer crashed during development around version changes. Windows logged an exception in Windows.UI.Xaml.dll (0xc000027b). The root cause remains uncertain. An alternate helper path was blocked in a live smoke test. The final startup check also rejected an identical helper retained in the running Explorer process. This check was exercised directly without interrupting the active user session.
 - The final executable has not been tested from a fresh Windows sign-in. A prior build using the same embedded helper reported two backgrounds and successful restoration. Discord input, mixed DPI and long-term stability remain unverified.
+
+## v2 refresh (2.0.1)
+
+- The reconnect test checks delivery of three distinct session identifiers, event reset and cleanup. The incompatible-helper check still protects the first upgrade from older builds.
+- An isolated Windows XAML host used a hidden grid with two named rectangles in place of the shell taskbar. The test payload matched the grid's class. Three consecutive sessions each reported two applied backgrounds and successful restore. The host confirmed both rectangles were visible after teardown.
+- The first migration from a helper without reconnect support may require a new Windows session. ClearTaskbar never restarts Explorer itself.

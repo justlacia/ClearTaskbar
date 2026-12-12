@@ -1,5 +1,5 @@
-ClearTaskbar 2.0.0
+ClearTaskbar v2 (2.0.1)
 Release / MSVC 19.44 / SDK 26100
-Executable bytes: 666624
-SHA256: d0b083d1f99123ce236dc0b3e3576836d611c2fa5ffa1894f2e1e62216164f23
+Executable bytes: 672256
+SHA256: 2b567e2901fa1acaa82f89de26bcfb06e2580cfcbaf40aa9a379bfe952c12247
 Four local CTest suites passed. See TESTING.md for live results and limits.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Narrow XAML diagnostics client. This code does not hook or patch Explorer.
 #include "xaml_bridge.hpp"
+#include "xaml_reconnect.hpp"
 #include <shobjidl.h>
 #include <xamlom.h>
 #ifdef GetCurrentTime
@@ -59,7 +60,10 @@ struct Channel {
             state->targetPid != GetCurrentProcessId()) winrt::throw_hresult(E_INVALIDARG);
         channel->changed = OpenEventW(SYNCHRONIZE, FALSE, (base + L".changed").c_str());
         channel->ready = OpenEventW(EVENT_MODIFY_STATE, FALSE, (base + L".ready").c_str());
-        channel->restored = OpenEventW(EVENT_MODIFY_STATE, FALSE, (base + L".restored").c_str());
+        channel->restored = OpenEventW(EVENT_MODIFY_STATE | SYNCHRONIZE, FALSE, (base + L".restored").c_str());
+        DWORD pid{};
+        GetWindowThreadProcessId(reinterpret_cast<HWND>(state->ownerWindow), &pid);
+        if (!pid || pid != state->ownerPid) winrt::throw_hresult(E_INVALIDARG);
         channel->owner = OpenProcess(SYNCHRONIZE, FALSE, state->ownerPid);
         winrt::check_bool(channel->changed && channel->ready && channel->restored && channel->owner);
         return channel;
@@ -320,32 +324,67 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
         auto self = std::move(*holder);
         holder.reset();
         const HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        bool advised = false;
-        try {
+        // The idle listener has no Watcher object holding a C++/WinRT module reference.
+        struct ListenerLifetime {
+            ListenerLifetime() { ++winrt::get_module_lock(); }
+            ~ListenerLifetime() { --winrt::get_module_lock(); }
+        } lifetime;
+        XamlReconnect listener;
+        bool listening = false;
+        while (self) {
+            auto ipc = self->channel;
             const HRESULT hr = self->service->AdviseVisualTreeChange(self.get());
-            advised = SUCCEEDED(hr);
-            if (FAILED(hr)) self->channel->Error(hr);
-            else {
-                InterlockedCompareExchange(&self->channel->state->lastError,
-                    HRESULT_FROM_WIN32(ERROR_NOT_FOUND), E_PENDING);
-                self->channel->Notify();
+            if (FAILED(hr)) {
+                ipc->Error(hr);
+                SetEvent(ipc->ready);
+                SetEvent(ipc->restored);
+                break;
             }
-            SetEvent(self->channel->ready);
-            if (advised) {
-                HANDLE events[]{self->channel->owner, self->channel->changed};
-                while (!self->channel->state->stopping) {
-                    const DWORD wait = WaitForMultipleObjects(2, events, FALSE, INFINITE);
-                    if (wait != WAIT_OBJECT_0 + 1) break;
-                    if (!self->channel->state->stopping) self->Dispatch(false);
+            InterlockedCompareExchange(&ipc->state->lastError,
+                HRESULT_FROM_WIN32(ERROR_NOT_FOUND), E_PENDING);
+            ipc->Notify();
+            SetEvent(ipc->ready);
+            HANDLE events[]{ipc->owner, ipc->changed};
+            while (!ipc->state->stopping) {
+                const DWORD wait = WaitForMultipleObjects(2, events, FALSE, INFINITE);
+                if (wait != WAIT_OBJECT_0 + 1) break;
+                if (!ipc->state->stopping) self->Dispatch(false);
+            }
+
+            self->finishing = true;
+            InterlockedExchange(&ipc->state->enabled, 0);
+            InterlockedExchange(&ipc->state->stopping, 1);
+            const HRESULT detached = self->service->UnadviseVisualTreeChange(self.get());
+            // Do not keep an endpoint that never exposed taskbar backgrounds.
+            if (!listening && SUCCEEDED(detached) && ipc->state->lastError == S_OK) {
+                try { listening = listener.Listen(); }
+                catch (...) { listening = false; }
+            }
+            self->Dispatch(true);
+            if (!listening || FAILED(detached) ||
+                WaitForSingleObject(ipc->restored, 3000) != WAIT_OBJECT_0) break;
+
+            // Drop all callbacks, UI references and old process handles before
+            // sleeping. The next controller gets a fresh watcher and snapshot.
+            auto diagnostics = self->diagnostics;
+            self = nullptr;
+            ipc.reset();
+            GUID id{};
+            while (listener.Wait(id)) {
+                try {
+                    wchar_t guid[40]{};
+                    if (!StringFromGUID2(id, guid, 40)) continue;
+                    auto next = Channel::Open(L"Local\\ClearTaskbar.Xaml." + std::wstring(guid));
+                    if (next->state->stopping || WaitForSingleObject(next->owner, 0) != WAIT_TIMEOUT)
+                        continue;
+                    self = winrt::make_self<Watcher>(diagnostics, std::move(next));
+                    break;
+                } catch (...) {
+                    // The requester may have exited while restoration completed.
                 }
             }
-        } catch (...) { self->channel->Error(winrt::to_hresult()); SetEvent(self->channel->ready); }
-        self->finishing = true;
-        InterlockedExchange(&self->channel->state->enabled, 0);
-        InterlockedExchange(&self->channel->state->stopping, 1);
-        if (advised) self->service->UnadviseVisualTreeChange(self.get());
-        self->Dispatch(true);
-        self = nullptr; // Release COM resources before uninitializing this apartment.
+        }
+        self = nullptr;
         if (SUCCEEDED(apartment)) CoUninitialize();
         return 0;
     }

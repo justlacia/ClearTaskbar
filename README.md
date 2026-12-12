@@ -8,7 +8,7 @@ I made ClearTaskbar for people who auto-hide the Windows 11 taskbar on an OLED d
 
 ## Getting started
 
-Exit the old copy before opening v2. If Explorer retains the XAML helper after you exit, reopening even the same version pauses transparency until your next sign-in or until Explorer restarts. Click-through can still work. Use the tray toggles to change settings without exiting. The tray tooltip shows this state.
+Exit the old copy before upgrading. In v2 (build 2.0.1), reopening ClearTaskbar reuses the compatible XAML helper in Explorer. If an older, incompatible helper is still loaded, the first upgrade may require a new Windows session or a restart of Windows Explorer. The tray tooltip reports this condition.
 
 1. Download `ClearTaskbar.exe`, keep it in a permanent writable folder (such as your Documents folder), and run it as your normal Windows user.
 2. Right-click the ClearTaskbar tray icon (also check hidden icons). Use **Enable transparency** and **Enable click-through** independently. The tooltip reports pending or unavailable features.
@@ -26,6 +26,6 @@ The build passed tests for cross-process window targeting, UI Automation control
 
 ## Building
 
-Run `build.bat` with Visual Studio 2022 C++ Build Tools, an AMD64 MSVC toolchain, the Windows SDK (tested with 26100) and CMake 3.24 or later. The script runs CTest and writes `dist/ClearTaskbar.exe`. The portable executable embeds the XAML helper and extracts it at runtime. Explorer can retain the helper until it exits.
+Run `build.bat` with Visual Studio 2022 C++ Build Tools, an AMD64 MSVC toolchain, the Windows SDK (tested with 26100) and CMake 3.24 or later. The script runs CTest and writes `dist/ClearTaskbar.exe`. The portable executable embeds the XAML helper and extracts it at runtime. On exit, ClearTaskbar restores the background and removes its UI callbacks. The helper stays in Explorer with an idle thread waiting on a Windows event for the next launch.
 
 Native C++20 and Win32. [MIT license](LICENSE).

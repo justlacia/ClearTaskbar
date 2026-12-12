@@ -27,7 +27,7 @@ Tam test kaydı ve kalan kabul senaryoları: [docs/TESTING.md](docs/TESTING.md).
 
 ## Kullanım
 
-v2’yi açmadan önce eski uygulamayı tepsi menüsünden Exit ile kapatın. Explorer çıkıştan sonra XAML bileşenini bellekte tutarsa aynı sürümü yeniden açtığınızda bile şeffaflık sonraki Windows oturumuna veya Explorer yeniden başlayana kadar bekler. Boşluklardan tıklama çalışmaya devam edebilir. Ayarları uygulamadan çıkmadan tepsi menüsünden değiştirebilirsiniz. Tepsi simgesinin ipucu bu durumu gösterir.
+Güncellemeden önce eski uygulamayı tepsi menüsünden Exit ile kapatın. v2 (2.0.1 derlemesi) tekrar açıldığında Explorer’daki uyumlu XAML bileşenini kullanır. Önceki uyumsuz bileşen hâlâ yüklüyse ilk geçişte Windows oturumunu veya Windows Gezgini’ni bir kez yeniden başlatmanız gerekebilir. Tepsi simgesinin ipucu bu durumu gösterir.
 
 1. `ClearTaskbar.exe` dosyasını yazılabilir, kalıcı bir klasöre (örneğin Belgelerim) koyun. Yönetici olarak çalıştırmayın.
 2. Normal şekilde başlatın. Ana pencere açılmaz; sistem tepsisindeki ClearTaskbar simgesine sağ tıklayın. Simge gizli simgeler bölümünde olabilir.
@@ -56,7 +56,7 @@ Her monitör ayrı keşfedilir; fiziksel koordinatlar tekrar DPI ile çarpılmaz
 
 Dağıtım için yalnız EXE gerekir. Çalışırken aynı EXE'nin bir koruma süreci başlatılır; ana sürecin sona ermesini işletim sistemi olayıyla bekler. Kurtarma kayıtları atomik çift tamponla yayımlanır ve başkasının sonradan değiştirdiği bölge ezilmez. Sistem dosyaları değiştirilmez.
 
-XAML DLL çalışma sırasında `%TEMP%\ClearTaskbar-Xaml-{içerik-kodu}\ClearTaskbar.Xaml.dll` konumuna çıkarılır. Windows tanılama altyapısı DLL'yi Explorer içinde yüklü tutabilir. Bu durumda görsel değişiklikler geri alınsa da **DLL belleği ve geçici dosya Explorer kapanana kadar kalabilir**. Uygulama çıkışta silmeyi dener; Explorer'ı zorla kapatmaz. Dolayısıyla sıfır geçici dosya veya tamamen boşaltılan Explorer modülü garantisi yoktur.
+XAML bileşeni çalışma sırasında `%TEMP%\ClearTaskbar-Xaml-{içerik-kodu}\ClearTaskbar.Xaml.dll` konumuna çıkarılır. Çıkışta arka plan geri yüklenir ve kullanıcı arayüzü bildirimleri kaldırılır. Bileşen ve geçici dosya Explorer kapanana kadar kalabilir. Bir iş parçacığı sonraki açılış için bir Windows olayı bekler.
 
 Donmuş Explorer veya işletim sistemi arızası halinde tüm geri yüklemeler garanti edilemez. XAML geri yükleme beklemesi 3 saniye ile sınırlıdır. Normal kurtarma için önce menüden Exit veya aşağıdaki `--exit` komutunu kullanın; gerekirse Windows'un kendi Explorer yeniden başlatma işlemi normal görev çubuğunu yeniden oluşturur.
 
