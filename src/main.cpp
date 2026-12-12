@@ -3,6 +3,7 @@
 #include "uia_scanner.hpp"
 #include "xaml_bridge.hpp"
 #include "xaml_retry.hpp"
+#include "xaml_compat.hpp"
 #include <shellapi.h>
 #include <windowsx.h>
 #include <psapi.h>
@@ -20,7 +21,7 @@ constexpr wchar_t kDiagnosticClass[] = L"ClearTaskbar.Diagnostics.1";
 constexpr UINT kDirty = WM_APP + 1, kResults = WM_APP + 2, kTray = WM_APP + 3;
 constexpr UINT kGuardDead = WM_APP + 4;
 constexpr UINT kNativeEvent = WM_APP + 5;
-constexpr UINT_PTR kDebounce = 1, kRetry = 2, kDiagnosticTimeout = 3, kSmokeTimeout = 4, kScanTimeout = 5, kXamlRetry = 6, kStaleMask = 7;
+constexpr UINT_PTR kDebounce = 1, kRetry = 2, kDiagnosticTimeout = 3, kSmokeTimeout = 4, kScanTimeout = 5, kXamlRetry = 6, kStaleMask = 7, kLayoutSettled = 8, kAnimationEnd = 9;
 enum : UINT { Transparency = 100, ClickThrough, Startup, Restore, Exit };
 struct Options { bool transparency = true; bool clickThrough = true; };
 std::wstring ExePath() { wchar_t path[32768]{}; GetModuleFileNameW(nullptr, path, 32768); return path; }
@@ -30,12 +31,23 @@ bool IsTaskbar(HWND hwnd) {
     return GetClassNameW(hwnd, cls, 128) &&
         (wcscmp(cls, L"Shell_TrayWnd") == 0 || wcscmp(cls, L"Shell_SecondaryTrayWnd") == 0);
 }
-std::vector<HWND> FindTaskbars() {
+std::vector<HWND> FindTaskbars(DWORD shellPid) {
     std::vector<HWND> windows;
-    EnumWindows([](HWND w, LPARAM p) -> BOOL {
-        if (IsTaskbar(w)) reinterpret_cast<std::vector<HWND>*>(p)->push_back(w);
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&windows));
+    // Start can exclude the taskbar from EnumWindows while its HWND is still live.
+    for (const auto name : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"}) {
+        HWND previous = nullptr;
+        while (HWND window = FindWindowExW(nullptr, previous, name, nullptr)) {
+            if (std::find(windows.begin(), windows.end(), window) != windows.end()) break;
+            windows.push_back(window);
+            previous = window;
+        }
+    }
+    // Other software (including our integration tests) can use the same class.
+    std::erase_if(windows, [shellPid](HWND window) {
+        DWORD pid{};
+        GetWindowThreadProcessId(window, &pid);
+        return !shellPid || pid != shellPid;
+    });
     return windows;
 }
 bool AutoHide() {
@@ -81,7 +93,7 @@ struct App;
 App* gApp{};
 struct App {
     HWND hwnd{};
-    UINT taskbarCreated{}, quitMessage{};
+    UINT taskbarCreated{}, quitMessage{}, shellMessage{};
     Options options;
     std::unique_ptr<UiaScanner> scanner;
     RegionGuard guard;
@@ -96,6 +108,8 @@ struct App {
     int retries{};
     std::wstring diagnosticPath, status = L"Starting";
     std::vector<HWND> windows;
+    std::vector<Layout> lastLayouts;
+    ULONGLONG animationUntil{};
     std::vector<HWINEVENTHOOK> hooks;
     DWORD hookPid{};
     uint64_t inFlight{};
@@ -128,6 +142,7 @@ struct App {
         std::wstring tip = L"ClearTaskbar: " + status;
         if (options.transparency) {
             tip += xaml.AppliedCount() > 0 ? L"; transparency active" :
+                xaml.LastError() == kPreviousXamlVersion ? L"; transparency waits for next sign-in" :
                 xaml.LastError() == E_PENDING ? L"; transparency pending" : L"; transparency unavailable";
         } else if (xaml.AppliedCount() > 0) tip += L"; transparency restore pending";
         wcsncpy_s(n.szTip, tip.c_str(), _TRUNCATE);
@@ -145,18 +160,58 @@ struct App {
         ++generation;
         if (!timerArmed) { timerArmed = true; SetTimer(hwnd, kDebounce, 80, nullptr); }
     }
+    bool ApplyLayout(const Layout& layout) {
+        if (GetTickCount64() >= animationUntil)
+            return regions.Apply(layout.taskbar, layout.processId, layout.windowRect, layout.controls, AutoHide());
+
+        // A centered group shifts by half a button when an app joins or leaves.
+        // Allow one button of travel, scaled to the physical taskbar height.
+        const RECT bar = layout.windowRect;
+        const LONG margin = bar.bottom - bar.top;
+        auto controls = layout.controls;
+        for (auto& rect : controls) {
+            if (rect.right == bar.right && rect.left > bar.left + (bar.right - bar.left) / 2)
+                continue;
+            rect.left -= std::min(margin, rect.left - bar.left);
+            rect.right += std::min(margin, bar.right - rect.right);
+        }
+        return regions.Apply(layout.taskbar, layout.processId, bar, controls, AutoHide());
+    }
+    void WindowListChanged() {
+        LayoutChanged();
+        if (!regions.Count() || !guard.Healthy()) return;
+        // Expand immediately, before the debounced UIA scan reaches the UI thread.
+        // The next scan after the deadline restores precise click-through bounds.
+        if (!SetTimer(hwnd, kAnimationEnd, 200, nullptr)) return;
+        animationUntil = GetTickCount64() + 200;
+        for (const auto& layout : lastLayouts) {
+            if (layout.valid && regions.Contains(layout.taskbar) && StableVisible(layout.taskbar))
+                ApplyLayout(layout);
+        }
+    }
+    void LayoutChanged() {
+        Dirty();
+        // Explorer may report a change before centered buttons finish moving.
+        // Coalesce bursts into one final measurement after the animation.
+        if (options.clickThrough && !diagnostic && !stopping)
+            SetTimer(hwnd, kLayoutSettled, 400, nullptr);
+    }
     void Refresh() {
         ++refreshCount;
         KillTimer(hwnd, kDebounce); timerArmed = false;
-        windows = FindTaskbars(); regions.Retain(windows);
         DWORD shellPid{};
         GetWindowThreadProcessId(GetShellWindow(), &shellPid);
-        if (!shellPid && !windows.empty()) GetWindowThreadProcessId(windows.front(), &shellPid);
+        windows = FindTaskbars(shellPid);
+        regions.Retain(windows);
         BindHooks(shellPid);
         if (windows.empty()) {
             scanPending = false; KillTimer(hwnd, kScanTimeout);
             scanner->Request({}, generation);
-            xaml.Stop(); xamlPid = 0;
+            lastLayouts.clear();
+            if (!shellPid || shellPid != xamlPid) {
+                xaml.Stop();
+                xamlPid = 0;
+            }
             status = L"Waiting for Explorer"; Tray();
             if (diagnostic) { WriteReport({}); DestroyWindow(hwnd); return; }
             // Bounded startup/restart recovery only; no periodic idle polling.
@@ -165,8 +220,11 @@ struct App {
         }
         retries = 0; KillTimer(hwnd, kRetry);
         if (!diagnostic && options.transparency) {
-            DWORD pid{}; GetWindowThreadProcessId(windows.front(), &pid);
-            if (xamlPid != pid) { xamlPid = pid; xaml.Start(hwnd, pid, true); ScheduleXamlRetry(); }
+            if (xamlPid != shellPid) {
+                xamlPid = shellPid;
+                xaml.Start(hwnd, shellPid, true);
+                ScheduleXamlRetry();
+            }
             else xaml.SetEnabled(true);
         }
         if (diagnostic || options.clickThrough) {
@@ -197,7 +255,7 @@ struct App {
     }
     bool Retryable() const {
         const HRESULT hr = xaml.LastError();
-        return options.transparency && FAILED(hr) && hr != E_PENDING && !xaml.AppliedCount();
+        return options.transparency && FAILED(hr) && hr != E_PENDING && hr != kPreviousXamlVersion && !xaml.AppliedCount();
     }
     RetryAction NextRetry() const {
         const HRESULT hr = xaml.LastError();
@@ -249,10 +307,11 @@ struct App {
             if (!layout.valid || !StableVisible(layout.taskbar)) {
                 regions.Restore(layout.taskbar); failed = true;
                 status = layout.error.empty() ? L"Waiting for stable taskbar geometry" : layout.error;
-            } else if (!regions.Apply(layout.taskbar, layout.processId, layout.windowRect, layout.controls, AutoHide())) {
+            } else if (!ApplyLayout(layout)) {
                 failed = true; status = regions.Error().empty() ? L"Waiting for current layout" : regions.Error();
             }
         }
+        lastLayouts = std::move(layouts);
         if (!failed) status = regions.Count() ? L"Click-through active" : L"Waiting for visible taskbar";
         Tray();
     }
@@ -335,6 +394,9 @@ struct App {
     void Shutdown() {
         if (stopping) return; stopping = true;
         for (auto hook : hooks) if (hook) UnhookWinEvent(hook);
+        if (shellMessage) DeregisterShellHookWindow(hwnd);
+        KillTimer(hwnd, kLayoutSettled);
+        KillTimer(hwnd, kAnimationEnd);
         hooks.clear(); KillTimer(hwnd, kDebounce); KillTimer(hwnd, kRetry); KillTimer(hwnd, kDiagnosticTimeout);
         KillTimer(hwnd, kXamlRetry); KillTimer(hwnd, kSmokeTimeout);
         KillTimer(hwnd, kScanTimeout);
@@ -361,20 +423,39 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
     }
     if (!app) return DefWindowProcW(hwnd, message, wp, lp);
     if (message == app->taskbarCreated && message) { app->ResetRetry(); app->trayAdded = false; app->Tray(true); app->Dirty(); return 0; }
+    if (message && message == app->shellMessage) {
+        // Taskbar UIA providers sometimes omit events for a new or closed app.
+        if (app->options.clickThrough && (wp == HSHELL_WINDOWCREATED ||
+            wp == HSHELL_WINDOWDESTROYED || wp == HSHELL_WINDOWREPLACED)) {
+            app->WindowListChanged();
+        }
+        return 0;
+    }
     if (message == app->quitMessage && message) { DestroyWindow(hwnd); return 0; }
     switch (message) {
-    case kDirty: app->scanner->AcknowledgeDirty(); app->Dirty(); return 0;
+    case kDirty: app->scanner->AcknowledgeDirty(); app->LayoutChanged(); return 0;
     case kResults: app->Results(); return 0;
     case kNativeEvent:
         if (wp == EVENT_OBJECT_LOCATIONCHANGE && !StableVisible(reinterpret_cast<HWND>(lp)))
             app->regions.Restore(reinterpret_cast<HWND>(lp));
         app->Dirty(); return 0;
     case kGuardDead:
+        if (app->guard.Healthy()) return 0; // A replacement guard already started.
         app->regions.RestoreAll(); app->options.clickThrough = false;
         KillTimer(hwnd, kScanTimeout); app->scanPending = false;
         app->status = L"Recovery process exited; click-through disabled"; app->Tray(); return 0;
     case WM_TIMER:
         if (wp == kDebounce) app->Refresh();
+        else if (wp == kAnimationEnd) {
+            if (GetTickCount64() < app->animationUntil) return 0;
+            KillTimer(hwnd, kAnimationEnd);
+            app->animationUntil = 0;
+            if (app->options.clickThrough) app->Dirty();
+        }
+        else if (wp == kLayoutSettled) {
+            KillTimer(hwnd, kLayoutSettled);
+            if (app->options.clickThrough) app->Dirty();
+        }
         else if (wp == kRetry) { KillTimer(hwnd, kRetry); app->Dirty(); }
         else if (wp == kDiagnosticTimeout) { app->WriteReport({}); DestroyWindow(hwnd); }
         else if (wp == kSmokeTimeout) app->FinishSmoke();
@@ -456,6 +537,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     HWND window = CreateWindowExW(WS_EX_TOOLWINDOW, cls.lpszClassName, L"ClearTaskbar", WS_POPUP,
         0, 0, 0, 0, nullptr, nullptr, instance, &app);
     if (!window) { if (singleton) CloseHandle(singleton); return 2; }
+    if (!app.diagnostic && RegisterShellHookWindow(window))
+        app.shellMessage = RegisterWindowMessageW(L"SHELLHOOK");
     gApp = &app; app.icon = MakeIcon(); app.Tray(true);
     app.scanner = std::make_unique<UiaScanner>(window, kDirty, kResults);
     if (app.diagnostic) SetTimer(window, kDiagnosticTimeout, 10000, nullptr);

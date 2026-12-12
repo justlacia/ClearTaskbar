@@ -6,13 +6,13 @@ Bu uygulamayı OLED ekranında Windows görev çubuğunu otomatik gizleyenler ve
 
 [Windows için indir](https://github.com/justlacia/ClearTaskbar/releases/latest)
 
-Windows 11 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. **v1**, 0.1.3 derlemesini içerir.
+Windows 11 için C++20/Win32 görev çubuğu özelleştiricisi. MIT lisanslıdır; Electron, WebView2, .NET veya indirilen runtime gerektirmez. v2’de uygulama açılıp kapanırken simgelerin hareket alanı kısa süreliğine genişler. Bu sırada simgelere bitişik küçük boşluklar tıklamaları yakalayabilir.
 
 ## Gerçekte ne yapıyor?
 
 UI Automation ile erişilebilir görev çubuğu kontrollerinin fiziksel sınırlarını okur. Bu dikdörtgenlerin birleşimini görev çubuğunun `SetWindowRgn` bölgesi yapar. Boşluklar pencerenin fare hedefleme alanından çıkar; tıklama yeniden gönderilmez. Simge alanları korunur. Ölçüm eksik veya belirsizse kesme kaldırılır.
 
-Görsel şeffaflık ayrı uygulanır: EXE içine gömülü native XAML Diagnostics DLL, Explorer'da yalnız tanınan `Taskbar.TaskbarFrame` altındaki `BackgroundFill` / `BackgroundStroke` dikdörtgenlerinin `Opacity` değerini değiştirir. Önceki değerleri saklar ve kapatırken geri yükler. Microsoft'un belgeli tanılama arayüzlerini kullanır; görev çubuğu sınıf/öğe adları ile bağlantı uç noktaları **belgelenmiş bir uyumluluk sözleşmesi değildir**.
+Görsel şeffaflık ayrı uygulanır: EXE içine gömülü native XAML Diagnostics DLL, Explorer'da yalnız tanınan `Taskbar.TaskbarFrame` altındaki `BackgroundFill` / `BackgroundStroke` dikdörtgenlerini `Visibility::Collapsed` ile gizler. Önceki değerleri saklar ve kapatırken geri yükler. Microsoft'un belgeli tanılama arayüzlerini kullanır; görev çubuğu sınıf/öğe adları ile bağlantı uç noktaları **belgelenmiş bir uyumluluk sözleşmesi değildir**.
 
 ## Doğrulama durumu
 
@@ -26,6 +26,8 @@ Görsel şeffaflık ayrı uygulanır: EXE içine gömülü native XAML Diagnosti
 Tam test kaydı ve kalan kabul senaryoları: [docs/TESTING.md](docs/TESTING.md). Mimari, kaynak araştırması ve lisans yaklaşımı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Hata incelemesi, düzeltmeler ve Rust karşılaştırması: [docs/REVIEW.md](docs/REVIEW.md).
 
 ## Kullanım
+
+v2’yi açmadan önce eski uygulamayı tepsi menüsünden Exit ile kapatın. Explorer çıkıştan sonra XAML bileşenini bellekte tutarsa aynı sürümü yeniden açtığınızda bile şeffaflık sonraki Windows oturumuna veya Explorer yeniden başlayana kadar bekler. Boşluklardan tıklama çalışmaya devam edebilir. Ayarları uygulamadan çıkmadan tepsi menüsünden değiştirebilirsiniz. Tepsi simgesinin ipucu bu durumu gösterir.
 
 1. `ClearTaskbar.exe` dosyasını yazılabilir, kalıcı bir klasöre (örneğin Belgelerim) koyun. Yönetici olarak çalıştırmayın.
 2. Normal şekilde başlatın. Ana pencere açılmaz; sistem tepsisindeki ClearTaskbar simgesine sağ tıklayın. Simge gizli simgeler bölümünde olabilir.

@@ -76,8 +76,7 @@ struct Record : std::enable_shared_from_this<Record> {
 
     static bool Restorable(const wf::IInspectable& value) {
         if (!value || value == wx::DependencyProperty::UnsetValue()) return true;
-        auto property = value.try_as<wf::IPropertyValue>();
-        return property && property.Type() == wf::PropertyType::Double;
+        return static_cast<bool>(value.try_as<wf::IReference<wx::Visibility>>());
     }
     bool Apply(bool enabled) noexcept {
         try {
@@ -86,7 +85,7 @@ struct Record : std::enable_shared_from_this<Record> {
                 if (changed) { changed = false; InterlockedDecrement(&channel->state->appliedCount); }
                 return true;
             }
-            auto property = wx::UIElement::OpacityProperty();
+            auto property = wx::UIElement::VisibilityProperty();
             if (enabled && !changed) {
                 savedLocal = target.ReadLocalValue(property);
                 // Never overwrite an expression/binding that cannot be restored.
@@ -94,7 +93,7 @@ struct Record : std::enable_shared_from_this<Record> {
             }
             if (enabled) {
                 inWrite = true;
-                target.Opacity(0.0);
+                target.Visibility(wx::Visibility::Collapsed);
                 inWrite = false;
                 if (!changed) {
                     changed = true;
@@ -119,7 +118,7 @@ struct Record : std::enable_shared_from_this<Record> {
     }
     void Register(const wx::FrameworkElement& target) {
         const std::weak_ptr<Record> weak = shared_from_this();
-        token = target.RegisterPropertyChangedCallback(wx::UIElement::OpacityProperty(),
+        token = target.RegisterPropertyChangedCallback(wx::UIElement::VisibilityProperty(),
             [weak](auto const& sender, auto const& property) noexcept {
                 if (auto self = weak.lock(); self && !self->inWrite && self->changed) {
                     try {
@@ -135,11 +134,9 @@ struct Record : std::enable_shared_from_this<Record> {
                             self->channel->Error(HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED));
                             return;
                         }
-                        // An animation can change effective opacity while our local
-                        // zero stays in place. Preserve the pre-override local value.
-                        auto localNumber = value.try_as<wf::IPropertyValue>();
-                        if (localNumber && localNumber.Type() == wf::PropertyType::Double &&
-                            localNumber.GetDouble() == 0.0) return;
+                        // An effective-value notification can leave our local override intact.
+                        const auto local = value.try_as<wf::IReference<wx::Visibility>>();
+                        if (local && local.Value() == wx::Visibility::Collapsed) return;
                         self->savedLocal = value;
                         self->Apply(self->channel->Enabled());
                     } catch (...) { self->channel->Error(winrt::to_hresult()); }
@@ -152,7 +149,7 @@ struct Record : std::enable_shared_from_this<Record> {
         try {
             if (registered) {
                 if (auto target = element.get())
-                    target.UnregisterPropertyChangedCallback(wx::UIElement::OpacityProperty(), token);
+                    target.UnregisterPropertyChangedCallback(wx::UIElement::VisibilityProperty(), token);
                 registered = false;
             }
         } catch (...) { channel->Error(winrt::to_hresult()); success = false; }
@@ -167,10 +164,22 @@ struct ThreadContext {
     bool Apply(bool enabled, bool cleanup) noexcept {
         bool success = true;
         try {
-            for (auto it = records.begin(); it != records.end();) {
-                success = (cleanup ? it->second->Cleanup() : it->second->Apply(enabled)) && success;
-                if (cleanup || !it->second->element.get()) it = records.erase(it);
-                else ++it;
+            // A property write can synchronously trigger another tree notification.
+            // Never retain a live map iterator across calls into Explorer.
+            const auto snapshot = records;
+            for (const auto& [handle, record] : snapshot) {
+                auto current = records.find(handle);
+                if (current == records.end() || current->second != record) continue;
+                if (cleanup) {
+                    records.erase(current);
+                    success = record->Cleanup() && success;
+                } else {
+                    success = record->Apply(enabled) && success;
+                    if (!record->element.get()) {
+                        current = records.find(handle);
+                        if (current != records.end() && current->second == record) records.erase(current);
+                    }
+                }
             }
         } catch (...) { success = false; }
         return success;
@@ -225,11 +234,16 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
                 if (context) {
                     const auto it = context->records.find(visual.Handle);
                     if (it != context->records.end()) {
-                        it->second->Cleanup();
+                        auto record = it->second;
                         context->records.erase(it);
                         if (context->records.empty()) {
                             std::lock_guard lock(mutex);
                             contexts.erase(GetCurrentThreadId());
+                        }
+                        record->Cleanup();
+                        if (channel->Enabled() && !channel->state->appliedCount) {
+                            InterlockedCompareExchange(&channel->state->lastError,
+                                HRESULT_FROM_WIN32(ERROR_NOT_FOUND), S_OK);
                         }
                         channel->Notify();
                     }
@@ -331,6 +345,7 @@ struct Watcher : winrt::implements<Watcher, IVisualTreeServiceCallback2> {
         InterlockedExchange(&self->channel->state->stopping, 1);
         if (advised) self->service->UnadviseVisualTreeChange(self.get());
         self->Dispatch(true);
+        self = nullptr; // Release COM resources before uninitializing this apartment.
         if (SUCCEEDED(apartment)) CoUninitialize();
         return 0;
     }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ClearTaskbar VERSION 0.1.3 LANGUAGES CXX RC)
+project(ClearTaskbar VERSION 2.0.0 LANGUAGES CXX RC)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "ClearTaskbar requires Windows, MSVC and an x64 build.")
 endif()
@@ -34,6 +34,10 @@ target_link_options(ClearTaskbar PRIVATE /MANIFEST:EMBED /MANIFESTUAC:level='asI
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(xaml_compat_tests tests/xaml_compat_tests.cpp)
+  target_include_directories(xaml_compat_tests PRIVATE src)
+  add_dependencies(xaml_compat_tests ClearTaskbarXaml)
+  add_test(NAME xaml_version_guard COMMAND xaml_compat_tests "$<TARGET_FILE:ClearTaskbarXaml>")
   add_executable(xaml_retry_tests tests/xaml_retry_tests.cpp)
   target_include_directories(xaml_retry_tests PRIVATE src)
   add_test(NAME xaml_retry_after_empty_pass COMMAND xaml_retry_tests)

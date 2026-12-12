@@ -43,6 +43,11 @@ public:
     void Restore(HWND hwnd);
     void RestoreAll();
     void Retain(const std::vector<HWND>& windows);
+    bool Contains(HWND hwnd) const {
+        for (const auto& state : states_)
+            if (state.hwnd == hwnd) return true;
+        return false;
+    }
     size_t Count() const { return states_.size(); }
     const std::wstring& Error() const { return error_; }
 private:

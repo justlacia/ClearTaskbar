@@ -130,3 +130,10 @@ Son hata incelemesinin ayrıntıları ve doğrulama sınırları [REVIEW.md](REV
 0.1.1 Release derlemesinde aynı iki CTest paketi geçti. Son kısa Explorer testinin sayaçları [0.1.1 çalışma kaydında](live-smoke-0.1.1.txt), yeni bulgular ve test sınırları [inceleme raporunda](REVIEW.md) yer alır.
 
 0.1.3 sürümünde erken Explorer bağlantısı için aday listesinin sınırlı yeniden taranması eklendi. xaml_retry_after_empty_pass karar testi ve iki mevcut paket geçti. Explorer soğuk başlangıç zamanlaması canlı olarak üretilmedi.
+
+## v2 · Windows 11
+
+- All four CTest suites passed locally. The helper compatibility test loads the project DLL in its own process and checks both a new controller and a retry by the current controller.
+- During three test-window cycles the active region expanded immediately, settled in about 300 ms and returned to the original bounds after close. Start was opened and closed. Two complete auto-hide cycles were observed on one monitor. Exit removed the applied region.
+- Explorer crashed during development around version changes. Windows logged an exception in Windows.UI.Xaml.dll (0xc000027b). The root cause remains uncertain. An alternate helper path was blocked in a live smoke test. The final startup check also rejected an identical helper retained in the running Explorer process. This check was exercised directly without interrupting the active user session.
+- The final executable has not been tested from a fresh Windows sign-in. A prior build using the same embedded helper reported two backgrounds and successful restoration. Discord input, mixed DPI and long-term stability remain unverified.

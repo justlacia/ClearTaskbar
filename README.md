@@ -8,6 +8,8 @@ I made ClearTaskbar for people who auto-hide the Windows 11 taskbar on an OLED d
 
 ## Getting started
 
+Exit the old copy before opening v2. If Explorer retains the XAML helper after you exit, reopening even the same version pauses transparency until your next sign-in or until Explorer restarts. Click-through can still work. Use the tray toggles to change settings without exiting. The tray tooltip shows this state.
+
 1. Download `ClearTaskbar.exe`, keep it in a permanent writable folder (such as your Documents folder), and run it as your normal Windows user.
 2. Right-click the ClearTaskbar tray icon (also check hidden icons). Use **Enable transparency** and **Enable click-through** independently. The tooltip reports pending or unavailable features.
 3. Select **Start with Windows** to launch at sign-in. **Restore defaults** turns both features and startup off. **Exit** restores the taskbar for the current session. Preferences are saved next to the EXE.
@@ -16,11 +18,11 @@ I made ClearTaskbar for people who auto-hide the Windows 11 taskbar on an OLED d
 
 ClearTaskbar reads control bounds through UI Automation and uses a Win32 window region to exclude the empty space from hit testing. Windows delivers clicks to the window underneath. If control bounds are uncertain, ClearTaskbar restores the normal input area. Background transparency uses XAML Diagnostics inside Explorer. The taskbar element names can change with Windows updates.
 
-Windows keeps control of auto-hide. ClearTaskbar preserves narrow activation strips and the native notification area, including gaps inside it. The app under the taskbar must actually occupy that space. A maximized window that ends above the taskbar has nothing there to click.
+When apps open or close, ClearTaskbar briefly expands the area beside moving icons before measuring again. Clicks in that narrow margin may reach the taskbar during the transition. Windows keeps control of auto-hide. ClearTaskbar preserves narrow activation strips and the native notification area, including gaps inside it. The app under the taskbar must actually occupy that space. A maximized window that ends above the taskbar has nothing there to click.
 
 ## Test coverage and limits
 
-The build passed tests for cross-process window targeting, UI Automation control changes and XAML retry behavior. A Windows 11 smoke test recorded background changes and restoration. Physical clicks in Discord, repeated auto-hide cycles, Explorer restarts and mixed-DPI multi-monitor use still need live verification. Earlier measurements put the main process working set at 19–26 MiB. See the [test notes](docs/TESTING.md) for configurations and limits.
+The build passed tests for cross-process window targeting, UI Automation control changes and XAML retry behavior. A Windows 11 smoke test recorded background changes and restoration. Live tests covered opening and closing a test window, Start and auto-hide. Physical clicks in Discord, reliable recovery after Explorer restarts and mixed-DPI multi-monitor use still need verification. Earlier measurements put the main process working set at 19–26 MiB. See the [test notes](docs/TESTING.md) for configurations and limits.
 
 ## Building
 

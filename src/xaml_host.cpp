@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "xaml_bridge.hpp"
 #include <xamlom.h>
+#include "xaml_compat.hpp"
 #include <string>
 #include <new>
 #include <vector>
@@ -18,6 +19,7 @@ void Close(HANDLE& handle) noexcept {
 struct XamlBridge::State {
     HANDLE mapping = nullptr, changed = nullptr, ready = nullptr, restored = nullptr;
     HANDLE worker = nullptr, payloadLock = nullptr;
+    bool ownsConnection{};
     UINT64 skip{};
     unsigned firstEndpoint = 1;
     volatile LONG selectedEndpoint{};
@@ -46,7 +48,12 @@ struct XamlBridge::State {
             static_cast<std::shared_ptr<State>*>(raw));
         auto self = *holder;
         holder.reset();
-        HRESULT result = E_FAIL;
+        HRESULT result = CheckXamlVersion(self->shared->targetPid, self->payload.c_str(), self->ownsConnection);
+        if (FAILED(result)) {
+            InterlockedExchange(&self->shared->lastError, result);
+            self->Notify();
+            return 0;
+        }
         const HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         HMODULE xaml = LoadLibraryExW(L"Windows.UI.Xaml.dll", nullptr,
                                      LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -106,10 +113,13 @@ HRESULT XamlBridge::Start(HWND owner, DWORD explorerPid, bool enabled) noexcept 
         visited_ |= 1ull << (state_->selectedEndpoint - 1);
         first = 1 + static_cast<unsigned>(state_->selectedEndpoint) % 64;
     }
+    const bool ownsConnection = state_ && state_->shared->targetPid == explorerPid &&
+        (state_->ownsConnection || state_->attachmentSucceeded);
     if (state_ && FAILED(Stop())) return error_;
     try {
         if (!explorerPid || !IsWindow(owner)) return error_ = E_INVALIDARG;
         auto state = std::make_shared<State>();
+        state->ownsConnection = ownsConnection;
         state->firstEndpoint = first;
         state->skip = visited_;
         GUID id{};
