@@ -143,3 +143,7 @@ Son hata incelemesinin ayrıntıları ve doğrulama sınırları [REVIEW.md](REV
 - The reconnect test checks delivery of three distinct session identifiers, event reset and cleanup. The incompatible-helper check still protects the first upgrade from older builds.
 - An isolated Windows XAML host used a hidden grid with two named rectangles in place of the shell taskbar. The test payload matched the grid's class. Three consecutive sessions each reported two applied backgrounds and successful restore. The host confirmed both rectangles were visible after teardown.
 - The first migration from a helper without reconnect support may require a new Windows session. ClearTaskbar never restarts Explorer itself.
+
+## v2 (2.0.2)
+
+The cross-process test now simulates a previous region returning after suspension. It verifies that newly exposed buttons become clickable, unrelated regions are preserved, and exit restores normal hit testing. All four local suites passed. A 15-second smoke test recorded two XAML backgrounds and successful restoration. The real taskbar was hidden, so visual clipping was not verified in that run.

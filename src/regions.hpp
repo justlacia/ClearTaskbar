@@ -1,6 +1,8 @@
 #pragma once
 #include <windows.h>
 #include <cstdint>
+#include <array>
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -40,22 +42,31 @@ public:
     ~Regions();
     bool Apply(HWND hwnd, DWORD pid, const RECT& measured,
                const std::vector<RECT>& controls, bool autoHide);
+    void Suspend(HWND hwnd);
     void Restore(HWND hwnd);
     void RestoreAll();
     void Retain(const std::vector<HWND>& windows);
     bool Contains(HWND hwnd) const {
         for (const auto& state : states_)
-            if (state.hwnd == hwnd) return true;
+            if (state.hwnd == hwnd && !state.suspended) return true;
         return false;
     }
-    size_t Count() const { return states_.size(); }
+    size_t Count() const {
+        return std::count_if(states_.begin(), states_.end(), [](const auto& s) { return !s.suspended; });
+    }
     const std::wstring& Error() const { return error_; }
 private:
     struct State {
         HWND hwnd{};
         DWORD pid{}, tid{};
         Region original, applied;
+        // Explorer can replay the pre-animation mask after an auto-hide transition.
+        std::array<Region, 3> previous;
+        bool suspended{};
+        bool Matches(HRGN region) const;
+        void Record(Region next);
     };
+    void RestoreWindow(HWND hwnd, bool suspend);
     RegionGuard& guard_;
     std::vector<State> states_;
     std::wstring error_;

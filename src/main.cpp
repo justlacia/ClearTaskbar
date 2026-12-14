@@ -113,7 +113,7 @@ struct App {
     std::vector<HWINEVENTHOOK> hooks;
     DWORD hookPid{};
     uint64_t inFlight{};
-    unsigned scanRetries{}, xamlRetries{};
+    unsigned scanRetries{}, xamlRetries{}, layoutRetries{};
     bool retryArmed{}, graceArmed{};
     ULONGLONG retryDue{};
     void BindHooks(DWORD pid) {
@@ -196,6 +196,9 @@ struct App {
         if (options.clickThrough && !diagnostic && !stopping)
             SetTimer(hwnd, kLayoutSettled, 400, nullptr);
     }
+    void SuspendMasks() {
+        for (HWND window : windows) regions.Suspend(window);
+    }
     void Refresh() {
         ++refreshCount;
         KillTimer(hwnd, kDebounce); timerArmed = false;
@@ -237,7 +240,7 @@ struct App {
             std::vector<HWND> visible;
             for (auto window : windows) {
                 if (diagnostic || StableVisible(window)) visible.push_back(window);
-                else regions.Restore(window);
+                else regions.Suspend(window);
             }
             if (scanPending) return; // The outstanding query owns its deadline.
             inFlight = generation;
@@ -286,11 +289,11 @@ struct App {
                     GetWindowThreadProcessId(l.taskbar, &pid);
                     if (!l.valid || pid != l.processId || !StableVisible(l.taskbar) ||
                         !GetWindowRect(l.taskbar, &now) || !EqualRect(&now, &l.windowRect))
-                        regions.Restore(l.taskbar);
+                        regions.Suspend(l.taskbar);
                 }
                 if (regions.Count() && !graceArmed) {
                     graceArmed = SetTimer(hwnd, kStaleMask, 250, nullptr) != 0;
-                    if (!graceArmed) regions.RestoreAll();
+                    if (!graceArmed) SuspendMasks();
                 }
                 Dirty();
                 return;
@@ -302,14 +305,21 @@ struct App {
         KillTimer(hwnd, kScanTimeout); scanPending = false;
         KillTimer(hwnd, kStaleMask); graceArmed = false;
         bool failed = false;
+        bool retryLayout = false;
         for (const auto& layout : layouts) {
             if (layout.generation != generation) continue;
             if (!layout.valid || !StableVisible(layout.taskbar)) {
-                regions.Restore(layout.taskbar); failed = true;
+                regions.Suspend(layout.taskbar); failed = true;
                 status = layout.error.empty() ? L"Waiting for stable taskbar geometry" : layout.error;
             } else if (!ApplyLayout(layout)) {
+                retryLayout = true;
                 failed = true; status = regions.Error().empty() ? L"Waiting for current layout" : regions.Error();
             }
+        }
+        if (!retryLayout) layoutRetries = 0;
+        else if (layoutRetries < 2) {
+            ++layoutRetries;
+            SetTimer(hwnd, kLayoutSettled, 400, nullptr);
         }
         lastLayouts = std::move(layouts);
         if (!failed) status = regions.Count() ? L"Click-through active" : L"Waiting for visible taskbar";
@@ -437,7 +447,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
     case kResults: app->Results(); return 0;
     case kNativeEvent:
         if (wp == EVENT_OBJECT_LOCATIONCHANGE && !StableVisible(reinterpret_cast<HWND>(lp)))
-            app->regions.Restore(reinterpret_cast<HWND>(lp));
+            app->regions.Suspend(reinterpret_cast<HWND>(lp));
         app->Dirty(); return 0;
     case kGuardDead:
         if (app->guard.Healthy()) return 0; // A replacement guard already started.
@@ -474,12 +484,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) {
         }
         else if (wp == kStaleMask) {
             KillTimer(hwnd, kStaleMask);
-            if (app->graceArmed) app->regions.RestoreAll();
+            if (app->graceArmed) app->SuspendMasks();
             app->graceArmed = false;
         }
         else if (wp == kScanTimeout) {
             if (!app->scanPending) return 0;
-            KillTimer(hwnd, kScanTimeout); app->scanPending = false; app->regions.RestoreAll();
+            KillTimer(hwnd, kScanTimeout); app->scanPending = false; app->SuspendMasks();
             ++app->generation; // Results from this timed-out request must never reinstall its old mask.
             if (++app->scanRetries <= 2) app->Dirty();
             app->status = L"Layout query timed out; click-through paused"; app->Tray();

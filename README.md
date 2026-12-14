@@ -8,7 +8,7 @@ I made ClearTaskbar for people who auto-hide the Windows 11 taskbar on an OLED d
 
 ## Getting started
 
-Exit the old copy before upgrading. In v2 (build 2.0.1), reopening ClearTaskbar reuses the compatible XAML helper in Explorer. If an older, incompatible helper is still loaded, the first upgrade may require a new Windows session or a restart of Windows Explorer. The tray tooltip reports this condition.
+Exit the old copy before upgrading. In v2 (build 2.0.2), reopening ClearTaskbar reuses the compatible XAML helper in Explorer. If an older, incompatible helper is still loaded, the first upgrade may require a new Windows session or a restart of Windows Explorer. The tray tooltip reports this condition.
 
 1. Download `ClearTaskbar.exe`, keep it in a permanent writable folder (such as your Documents folder), and run it as your normal Windows user.
 2. Right-click the ClearTaskbar tray icon (also check hidden icons). Use **Enable transparency** and **Enable click-through** independently. The tooltip reports pending or unavailable features.

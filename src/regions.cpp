@@ -55,6 +55,21 @@ static bool Identity(HWND hwnd, DWORD pid, DWORD tid) {
     DWORD current{};
     return IsTaskbar(hwnd) && GetWindowThreadProcessId(hwnd, &current) == tid && current == pid;
 }
+bool Regions::State::Matches(HRGN region) const {
+    if (!region) return false;
+    if (applied && EqualRgn(region, applied.get())) return true;
+    for (const auto& prior : previous)
+        if (prior && EqualRgn(region, prior.get())) return true;
+    return false;
+}
+void Regions::State::Record(Region next) {
+    suspended = false;
+    if (applied && EqualRgn(applied.get(), next.get())) return;
+    for (size_t i = previous.size() - 1; i > 0; --i)
+        previous[i] = std::move(previous[i - 1]);
+    previous[0] = std::move(applied);
+    applied = std::move(next);
+}
 Regions::~Regions() { RestoreAll(); }
 bool Regions::Apply(HWND hwnd, DWORD pid, const RECT& measured,
                     const std::vector<RECT>& controls, bool autoHide) {
@@ -82,19 +97,15 @@ bool Regions::Apply(HWND hwnd, DWORD pid, const RECT& measured,
         GetPropW(hwnd, guard_.PropertyName().c_str()) != marker)) {
         guard_.Forget(hwnd); states_.erase(it); return false;
     }
-    if (it != states_.end() && observed && EqualRgn(observed.get(), next.get()) &&
+    if (it != states_.end() && !it->suspended && observed && EqualRgn(observed.get(), next.get()) &&
         EqualRgn(observed.get(), it->applied.get())) return true;
     Region full(CreateRectRgn(0, 0, actual.right - actual.left, actual.bottom - actual.top));
     if (!full) { Restore(hwnd); return false; }
-    const bool own = it != states_.end() && observed && EqualRgn(observed.get(), it->applied.get());
+    const bool own = it != states_.end() && it->Matches(observed.get());
     // Explorer can use a nonrectangular region during tablet/auto-hide transitions.
     // Preserve it. A different customization tool's region is likewise not ours.
     if (observed && !own && !EqualRgn(observed.get(), full.get())) {
-        if (it != states_.end()) {
-            if (GetPropW(hwnd, guard_.PropertyName().c_str()) == marker)
-                RemovePropW(hwnd, guard_.PropertyName().c_str());
-            guard_.Forget(hwnd); states_.erase(it);
-        }
+        if (it != states_.end()) it->suspended = true;
         error_ = L"Explorer owns a transitional or custom region";
         return false;
     }
@@ -131,10 +142,12 @@ bool Regions::Apply(HWND hwnd, DWORD pid, const RECT& measured,
         return false;
     }
     next.release(); // USER owns the region after a successful SetWindowRgn.
-    it->applied = std::move(duplicate);
+    it->Record(std::move(duplicate));
     return true;
 }
-void Regions::Restore(HWND hwnd) {
+void Regions::Suspend(HWND hwnd) { RestoreWindow(hwnd, true); }
+void Regions::Restore(HWND hwnd) { RestoreWindow(hwnd, false); }
+void Regions::RestoreWindow(HWND hwnd, bool suspend) {
     auto it = std::find_if(states_.begin(), states_.end(), [=](const State& s) { return s.hwnd == hwnd; });
     if (it == states_.end()) return;
     const auto marker = reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(GetCurrentProcessId()));
@@ -142,12 +155,17 @@ void Regions::Restore(HWND hwnd) {
         Region current(CreateRectRgn(0, 0, 0, 0));
         if (!current) { error_ = L"Could not allocate restore region"; return; }
         // Do not undo a change made by Explorer or another tool after ours.
-        if (GetWindowRgn(hwnd, current.get()) != ERROR && it->applied &&
-            EqualRgn(current.get(), it->applied.get())) {
+        if (GetWindowRgn(hwnd, current.get()) != ERROR && it->Matches(current.get())) {
             auto original = CopyRegion(it->original.get());
             if (it->original && !original) { error_ = L"Could not copy restore region"; return; }
             if (!SetWindowRgn(hwnd, original.get(), TRUE)) { error_ = L"Could not restore taskbar region"; return; }
             original.release();
+        }
+        // Keep the HWND identity and recovery snapshot while hidden. A recycled
+        // handle loses the GUID marker and cannot inherit the cached shapes.
+        if (suspend) {
+            it->suspended = true;
+            return;
         }
         RemovePropW(hwnd, guard_.PropertyName().c_str());
     }

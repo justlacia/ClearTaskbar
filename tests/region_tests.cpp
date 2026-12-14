@@ -181,6 +181,24 @@ void NativeWindows() {
                         "native WindowFromPoint resolves a region hole to the underlying process");
                     Check(WindowFromPoint(icon) == target,
                         "native WindowFromPoint retains the target control island");
+                    auto prior = BuildRegion(bounds, controls, false);
+                    regions.Suspend(target);
+                    Check(!regions.Contains(target) && regions.Count() == 0, "hidden mask is inactive");
+                    Check(WindowFromPoint(hole) == target, "suspension restores normal hit testing");
+                    Check(SetWindowRgn(target, prior.get(), TRUE) != 0, "simulate Explorer replaying prior mask");
+                    prior.release();
+                    const std::vector<RECT> wider{{105, 160, 220, 200}, {320, 160, 450, 200}};
+                    Check(regions.Apply(target, data->pid, bounds, wider, false) &&
+                        WindowFromPoint(hole) == target, "replayed mask expands to include newly exposed buttons");
+                    auto other = Region(CreateRectRgn(0, 0, 17, 17));
+                    if (SetWindowRgn(target, other.get(), TRUE)) other.release();
+                    Check(!regions.Apply(target, data->pid, bounds, controls, false),
+                          "unrecognized masks remain under external ownership");
+                    RECT external{};
+                    Check(GetWindowRgnBox(target, &external) == SIMPLEREGION && external.right == 17,
+                          "external region is preserved");
+                    auto replay = BuildRegion(bounds, controls, false);
+                    if (SetWindowRgn(target, replay.get(), TRUE)) replay.release();
                     regions.Restore(target);
                     Check(WindowFromPoint(hole) == target, "restoring the original region restores original hit testing");
                     Region restored(CreateRectRgn(0, 0, 0, 0));

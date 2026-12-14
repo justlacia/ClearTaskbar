@@ -27,7 +27,7 @@ Tam test kaydı ve kalan kabul senaryoları: [docs/TESTING.md](docs/TESTING.md).
 
 ## Kullanım
 
-Güncellemeden önce eski uygulamayı tepsi menüsünden Exit ile kapatın. v2 (2.0.1 derlemesi) tekrar açıldığında Explorer’daki uyumlu XAML bileşenini kullanır. Önceki uyumsuz bileşen hâlâ yüklüyse ilk geçişte Windows oturumunu veya Windows Gezgini’ni bir kez yeniden başlatmanız gerekebilir. Tepsi simgesinin ipucu bu durumu gösterir.
+Güncellemeden önce eski uygulamayı tepsi menüsünden Exit ile kapatın. v2 (2.0.2 derlemesi) tekrar açıldığında Explorer’daki uyumlu XAML bileşenini kullanır. Önceki uyumsuz bileşen hâlâ yüklüyse ilk geçişte Windows oturumunu veya Windows Gezgini’ni bir kez yeniden başlatmanız gerekebilir. Tepsi simgesinin ipucu bu durumu gösterir.
 
 1. `ClearTaskbar.exe` dosyasını yazılabilir, kalıcı bir klasöre (örneğin Belgelerim) koyun. Yönetici olarak çalıştırmayın.
 2. Normal şekilde başlatın. Ana pencere açılmaz; sistem tepsisindeki ClearTaskbar simgesine sağ tıklayın. Simge gizli simgeler bölümünde olabilir.
